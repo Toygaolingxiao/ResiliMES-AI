@@ -1,55 +1,83 @@
 {
-  "$schema_note": "Wave 0 screenshot matrix for #121. Capture with node tools/screenshot-baseline (Playwright). Does NOT add a build step to the served app — the tool talks to a running server.",
-  "version": 1,
-  "updated": "2026-11-22",
-  "issue": 121,
-  "langs": ["en", "zh", "ja"],
-  "themes": ["light", "dark"],
-  "widths_px": [1440, 1023],
+  "$schema_note": "Wave 0 screenshot matrix for #121. Capture with node tools/screenshot-baseline (Playwright). Does NOT add a build step to the served app — the tool talks to a running server. Each page declares a `ready` predicate that proves the page painted its data (never a bare shell): kind \"text\" waits for the selector's textContent to become non-empty; kind \"children\" waits for the selector to gain a child element; kind \"console\" is #version plus the fab panel's async content when shown; kind \"timeline\" is row buttons, or the empty state when the payload legitimately has zero rows. Do not use \"body\" or any selector that exists before the data fetch resolves.",
+  "calc": "4 base pages × 3 langs × 2 themes × 2 widths = 48; + 1 pseudo (en×light×1440) = 49",
+  "expected_shot_count": 49,
   "height_px": 900,
+  "issue": 121,
+  "langs": [
+    "en",
+    "zh",
+    "ja"
+  ],
+  "pages": [
+    {
+      "id": "console",
+      "note": "Console shell; theme toggle lives here today. #version is empty in static HTML and filled by paint() only after i18n + /api/health + /api/scenarios resolve — but paint() fills #version before Fab.show() starts the async fab render, so the predicate also waits for #panel-fab .fx-body when the fab panel is shown (loading placeholder until loadMeta() resolves); in sample mode the panel stays hidden and #version alone suffices.",
+      "path": "/",
+      "ready": {
+        "kind": "console",
+        "selector": "#version"
+      }
+    },
+    {
+      "id": "report",
+      "note": "Product report; theme may be light-only until Wave 3b — still capture dark matrix for drift. #seed-label is empty in static HTML and filled by paintChrome() once i18n loads (plain /report loads no data).",
+      "path": "/report",
+      "ready": {
+        "kind": "text",
+        "selector": "#seed-label"
+      }
+    },
+    {
+      "id": "import",
+      "note": "#file-label is empty in static HTML and filled by paintChrome() once i18n loads.",
+      "path": "/import",
+      "ready": {
+        "kind": "text",
+        "selector": "#file-label"
+      }
+    },
+    {
+      "id": "timeline",
+      "note": ".tl-labels is empty in the shell template; draw() fills row buttons only once the payload exists, so a child proves the chart data rendered. The .tl-bars canvas exists in the shell and proves nothing. A payload with zero rows shows .tl-empty instead, which also counts as ready.",
+      "path": "/timeline",
+      "ready": {
+        "kind": "timeline",
+        "selector": ".tl-labels"
+      }
+    },
+    {
+      "id": "console-pseudo",
+      "note": "Console shell; theme toggle lives here today. #version is empty in static HTML and filled by paint() only after i18n + /api/health + /api/scenarios resolve — but paint() fills #version before Fab.show() starts the async fab render, so the predicate also waits for #panel-fab .fx-body when the fab panel is shown (loading placeholder until loadMeta() resolves); in sample mode the panel stays hidden and #version alone suffices.",
+      "path": "/",
+      "pseudo_l10n": true,
+      "ready": {
+        "kind": "console",
+        "selector": "#version"
+      }
+    }
+  ],
+  "pseudo_langs": [
+    "en"
+  ],
+  "pseudo_themes": [
+    "light"
+  ],
+  "pseudo_widths": [
+    1440
+  ],
   "storage": {
     "lang": "resilimes.lang",
     "theme": "resilimes.theme"
   },
-  "pages": [
-    {
-      "id": "console",
-      "path": "/",
-      "ready": "css",
-      "ready_selector": ".shell",
-      "note": "Console shell; theme toggle lives here today."
-    },
-    {
-      "id": "report",
-      "path": "/report",
-      "ready": "css",
-      "ready_selector": "body",
-      "note": "Product report; theme may be light-only until Wave 3b — still capture dark matrix for drift."
-    },
-    {
-      "id": "import",
-      "path": "/import",
-      "ready": "css",
-      "ready_selector": "body"
-    },
-    {
-      "id": "timeline",
-      "path": "/timeline",
-      "ready": "css",
-      "ready_selector": "body"
-    },
-    {
-      "id": "console-pseudo",
-      "path": "/",
-      "ready": "css",
-      "ready_selector": ".shell",
-      "pseudo_l10n": true,
-      "note": "One page with strings stretched ~35% to expose overflow (Wave 0 §1.4 / review 6.6)."
-    }
+  "themes": [
+    "light",
+    "dark"
   ],
-  "pseudo_langs": ["en"],
-  "pseudo_themes": ["light"],
-  "pseudo_widths": [1440],
-  "expected_shot_count": 49,
-  "calc": "4 base pages × 3 langs × 2 themes × 2 widths = 48; + 1 pseudo (en×light×1440) = 49"
+  "updated": "2026-11-30",
+  "version": 2,
+  "widths_px": [
+    1440,
+    1023
+  ]
 }
