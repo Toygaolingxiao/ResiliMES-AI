@@ -1018,7 +1018,12 @@
       "empty": "Choose a file.",
       "contentsTitle": "File contents",
       "contentsMeta": "{name}: showing {shown} of {total} rows",
-      "contentsUnparsed": "Could not read this file as a table, so its contents are not shown."
+      "contentsColumnsNote": "Showing the first {shown} of {total} columns.",
+      "contentsSkippedNote": "{skipped} lines skipped: not readable as table rows.",
+      "contentsUnparsed": "Could not read this file as a table, so its contents are not shown.",
+      "contentsColumn": "Column {n}",
+      "contentsHeaderNote": "First row used as column headers.",
+      "contentsNoHeaderNote": "First row kept as data; columns are numbered."
     },
     "cases": {
       "title": "Cases",
@@ -2192,7 +2197,12 @@
       "empty": "请选择文件。",
       "contentsTitle": "文件内容",
       "contentsMeta": "{name}：共 {total} 行，显示前 {shown} 行",
-      "contentsUnparsed": "没能把这个文件解析成表格，内容就不显示了。"
+      "contentsColumnsNote": "只显示前 {shown} 列，共 {total} 列。",
+      "contentsSkippedNote": "已跳过 {skipped} 行：无法读作表格行。",
+      "contentsUnparsed": "没能把这个文件解析成表格，内容就不显示了。",
+      "contentsColumn": "第 {n} 列",
+      "contentsHeaderNote": "首行用作列名。",
+      "contentsNoHeaderNote": "首行保留为数据，列按序号编号。"
     },
     "cases": {
       "title": "案件",
@@ -3366,7 +3376,12 @@
       "empty": "ファイルを選んでください。",
       "contentsTitle": "ファイルの中身",
       "contentsMeta": "{name}：全 {total} 行中 {shown} 行を表示",
-      "contentsUnparsed": "表として読み取れなかったため、中身は表示できません。"
+      "contentsColumnsNote": "全 {total} 列中、先頭 {shown} 列を表示。",
+      "contentsSkippedNote": "{skipped} 行をスキップ：表の行として読めません。",
+      "contentsUnparsed": "表として読み取れなかったため、中身は表示できません。",
+      "contentsColumn": "{n} 列目",
+      "contentsHeaderNote": "先頭行を列名として使用しています。",
+      "contentsNoHeaderNote": "先頭行はデータとして残し、列には番号を付けています。"
     },
     "cases": {
       "title": "案件",
