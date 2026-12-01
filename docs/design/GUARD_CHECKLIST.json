@@ -1,7 +1,7 @@
 {
   "$schema_note": "Wave 0 guard-list ratchet for #121 / #119. CI fails if a listed test node or doc heading disappears without this file also changing in the same PR. Additive only: removing an entry requires an explicit #121 note.",
   "version": 1,
-  "updated": "2026-11-22",
+  "updated": "2026-11-30",
   "issue": 121,
   "wave": 0,
   "tests": [
@@ -112,6 +112,30 @@
       "file": "tests/test_style_budget.py",
       "node": "test_text_warning_contrast_clears_aa",
       "why": "Wave 1 — scripted text-* / graphic-* contrast in CI"
+    },
+    {
+      "id": "capture-baseline-lib",
+      "file": "tests/test_capture_baseline.py",
+      "node": "test_capture_baseline_lib_parity",
+      "why": "Wave 0 — capture lib: shot naming, ready predicates, partial-manifest semantics"
+    },
+    {
+      "id": "capture-no-networkidle",
+      "file": "tests/test_capture_baseline.py",
+      "node": "test_capture_does_not_wait_on_networkidle",
+      "why": "Wave 0 — capture never waits on networkidle; fresh page per shot; failures recorded"
+    },
+    {
+      "id": "capture-matrix-ready-pins",
+      "file": "tests/test_capture_baseline.py",
+      "node": "test_capture_matrix_ready_selectors_are_pinned",
+      "why": "Wave 0 — matrix v2 ready kinds/selectors pinned; playwright exact version + lockfile"
+    },
+    {
+      "id": "capture-matrix-scope",
+      "file": "tests/test_guard_checklist.py",
+      "node": "test_screenshot_matrix_covers_wave0_scope",
+      "why": "Wave 0 — matrix covers 4 pages x 3 langs x 2 themes x 2 widths (49 shots); ready selectors are pinned empty-start elements"
     }
   ],
   "doc_headings": [
