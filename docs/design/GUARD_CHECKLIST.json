@@ -1,7 +1,7 @@
 {
   "$schema_note": "Wave 0 guard-list ratchet for #121 / #119. CI fails if a listed test node or doc heading disappears without this file also changing in the same PR. Additive only: removing an entry requires an explicit #121 note.",
   "version": 1,
-  "updated": "2026-11-30",
+  "updated": "2026-12-02",
   "issue": 121,
   "wave": 0,
   "tests": [
@@ -112,6 +112,24 @@
       "file": "tests/test_style_budget.py",
       "node": "test_text_warning_contrast_clears_aa",
       "why": "Wave 1 — scripted text-* / graphic-* contrast in CI"
+    },
+    {
+      "id": "chart-gantt-nine-distinct",
+      "file": "tests/test_style_budget.py",
+      "node": "test_chart_gantt_keeps_nine_distinct_fills",
+      "why": "Wave 1c / #142 — nine gantt fills must not collapse (#132 regression guard); registered 2026-12-02, the test shipped unregistered in #142"
+    },
+    {
+      "id": "chart-gantt-bar-ink-aa",
+      "file": "tests/test_style_budget.py",
+      "node": "test_chart_gantt_bar_ink_clears_aa",
+      "why": "Wave 1c fix / #142 — per-state x per-theme bar ink clears WCAG AA 4.5:1 (dark idle was 1.91:1)"
+    },
+    {
+      "id": "timeline-fill-fallback-parity",
+      "file": "tests/test_style_budget.py",
+      "node": "test_timeline_fill_fallback_matches_tokens",
+      "why": "Wave 1c fix / #142 — timeline.js FILL_FALLBACK must equal tokens.json light fills"
     },
     {
       "id": "style-spacing-counter-fixtures",

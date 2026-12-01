@@ -46,7 +46,7 @@ CSS/JS: scripts/regen_tokens_css.py / regen_tokens_js.py → demo/static/design/
 | `chart.gantt-down` | chart | #6b6258 | #A09890 | timeline bar: down (brown-gray) |
 | `chart.gantt-pm` | chart | #808080 | #B0B0B0 | timeline bar: PM (gray) |
 | `chart.gantt-idle` | chart | #e7e2d8 | #4a4640 | timeline bar: idle (beige) |
-| `chart.gantt-ink-dark` | chart | #1e293b | #0f172a | label ink on light bars |
+| `chart.gantt-ink-dark` | chart | #0f172a | #0f172a | label ink on light bars (slate-950: clears AA 4.5:1 on every light fill, weakest pair pm 4.52:1) |
 | `chart.gantt-ink-light` | chart | #ffffff | #f8fafc | label ink on dark/mid bars |
 | `chart.fab-run` | chart | #4589ff | #78a9ff | fab tool: running |
 | `chart.fab-setup` | chart | #eb6200 | #ff832b | fab tool: setup |

@@ -19,14 +19,39 @@
     pm: "#808080",
     idle: "#e7e2d8",
   };
-  const INK_FALLBACK = {
-    processing: "#1e293b",
-    scheduled: "#ffffff",
-    reserved: "#1e293b",
-    waiting: "#1e293b",
-    transport: "#ffffff",
+  // Bar label ink, chosen per state AND per theme: for each of the nine
+  // fills, the ink token (gantt-ink-light / gantt-ink-dark) whose WCAG
+  // contrast against that fill clears AA 4.5:1 for 12px text. A single
+  // light/dark split cannot work — down needs the light ink on the light
+  // fill but the dark ink on the dark fill, and idle the reverse.
+  // Weakest pairs: light pm 4.52:1, light transport 4.90:1, dark down
+  // 6.28:1, dark idle 8.96:1 (test_chart_gantt_bar_ink_clears_aa recomputes
+  // every pair from tokens.json and this table).
+  const BAR_INK = {
+    processing: { light: "dark", dark: "dark" },
+    scheduled: { light: "dark", dark: "dark" },
+    reserved: { light: "dark", dark: "dark" },
+    waiting: { light: "dark", dark: "dark" },
+    transport: { light: "dark", dark: "dark" },
+    setup: { light: "dark", dark: "dark" },
+    down: { light: "light", dark: "dark" },
+    pm: { light: "dark", dark: "dark" },
+    idle: { light: "dark", dark: "light" },
   };
-  const BAR_INK_LIGHT = new Set(["scheduled", "transport"]);
+  // Light-theme token values, used only when the theme layer is gone.
+  const INK_DARK_HEX = "#0f172a";
+  const INK_LIGHT_HEX = "#ffffff";
+  const INK_FALLBACK = {
+    processing: INK_DARK_HEX,
+    scheduled: INK_DARK_HEX,
+    reserved: INK_DARK_HEX,
+    waiting: INK_DARK_HEX,
+    transport: INK_DARK_HEX,
+    setup: INK_DARK_HEX,
+    down: INK_LIGHT_HEX,
+    pm: INK_DARK_HEX,
+    idle: INK_DARK_HEX,
+  };
   function barFill(state) {
     const T = window.ResiliTheme;
     const fromTheme = T && T.chart(`gantt-${state}`);
@@ -34,10 +59,9 @@
   }
   function barInk(state) {
     const T = window.ResiliTheme;
-    if (T) {
-      return BAR_INK_LIGHT.has(state) ? T.chart("gantt-ink-light") : T.chart("gantt-ink-dark");
-    }
-    return INK_FALLBACK[state] || INK_FALLBACK.processing;
+    const pick = (BAR_INK[state] || BAR_INK.processing)[T ? T.theme() : "light"];
+    const fromTheme = T && T.chart(`gantt-ink-${pick}`);
+    return fromTheme || INK_FALLBACK[state] || INK_FALLBACK.processing;
   }
   function chrome(token, fallback) {
     return (window.ResiliTheme && ResiliTheme.css(token)) || fallback || "";
@@ -608,10 +632,10 @@
       canvas.style.height = `${AXIS_H}px`;
       const ctx = canvas.getContext("2d");
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      ctx.fillStyle = "#ffffff";
+      ctx.fillStyle = chrome("ground", "#ffffff");
       ctx.fillRect(0, 0, width, AXIS_H);
       const step = chooseStep(span(), width);
-      ctx.fillStyle = "#64748b";
+      ctx.fillStyle = chrome("muted", "#64748b");
       ctx.font = "11px sans-serif";
       ctx.textBaseline = "top";
       const c = copy();
@@ -619,13 +643,13 @@
       for (let minute = Math.floor(state.t0 / 480) * 480; minute < state.t1; minute += 480) {
         if (minute < state.t0) continue;
         const slot = Math.floor((minute % 1440) / 480);
-        ctx.fillStyle = "#94a3b8";
+        ctx.fillStyle = chrome("muted", "#94a3b8");
         ctx.fillText(shifts[((slot % 3) + 3) % 3], xOf(minute, width) + 4, 4);
       }
-      ctx.fillStyle = "#1e293b";
+      ctx.fillStyle = chrome("ink", "#1e293b");
       for (let minute = Math.ceil(state.t0 / step) * step; minute <= state.t1; minute += step) {
         const x = xOf(minute, width);
-        ctx.strokeStyle = "#cbd5e1";
+        ctx.strokeStyle = chrome("line", "#cbd5e1");
         ctx.beginPath();
         ctx.moveTo(x, 28);
         ctx.lineTo(x, AXIS_H);

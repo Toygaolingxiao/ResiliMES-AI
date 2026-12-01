@@ -14,7 +14,7 @@
       "description": "rgba()/rgb() literals in *.css property values outside custom-property definitions."
     },
     "js_hex_literals": {
-      "budget": 73,
+      "budget": 70,
       "description": "Hex colour literals in demo/static *.js (canvas fallbacks remain; runtime reads chart tokens)."
     },
     "js_rgba_literals": {
@@ -35,10 +35,10 @@
     }
   },
   "notes": [
-    "Budgets measured 2026-11-22 at the #124 merge commit (f53b88c3) with resilimes.design.violations.count_violations(); re-verified equal at 9b7585fe. Spacing re-measured 2026-11-24 at main 0b821991 with the corrected counter (11(c)): 185 (repo counter run confirmed; per-file fab 69, report 5, styles 92, timeline 19; corrected count was 191 at f53b88c3/9b7585fe — the 191→185 drop is the Wave 1 report rewrite, not a regression). The old counter reads 171 on the current tree (was 172 at the freeze commits): the same rewrite removed one old-counted spacing value (report.css 'padding: 28px 32px 40px;') and one font-size ('font-size: 15px;'), so font-size re-measures 35 vs frozen 36; its budget stays 36.",
+    "Budgets measured 2026-11-22 at the #124 merge commit (f53b88c3) with resilimes.design.violations.count_violations(); re-verified equal at 9b7585fe. Spacing re-measured 2026-11-24 at main 0b821991 with the corrected counter (11(c)): 185 (repo counter run confirmed; per-file fab 69, report 5, styles 92, timeline 19; corrected count was 191 at f53b88c3/9b7585fe — the 191→185 drop is the Wave 1 report rewrite, not a regression). The old counter reads 171 on the current tree (was 172 at the freeze commits): the same rewrite removed one old-counted spacing value (report.css 'padding: 28px 32px 40px;') and one font-size ('font-size: 15px;'), so font-size re-measures 35 vs frozen 36; Wave 1c lowers the font-size budget to the measured 35 (baseline stays 36).",
     "Allowed spacing set will expand to include control heights 24/32/40/48 when Wave 1 lint lands; until then off-ladder count stays the ratchet signal.",
     "Chart/data colours remain in scope for counting until registered in tokens.json chart palette (Wave 1).",
     "Wave 1b (styles.css + fab.css): css_hex budget lowered; .swatch scoped to .bay-legend vs .legend; removed dead --subtle/--serif.",
-    "Wave 1c: nine gantt-* fills stay distinct; fab-*/area-*/class-*/risk-*/done registered; js_hex ratchet 74→73."
+    "Wave 1c: nine gantt-* fills stay distinct; fab-*/area-*/class-*/risk-*/done registered; js_hex ratchet 74→73. Merged with #136 (2026-12-02): spacing budget is 185 under the corrected counter (11c) — the 171 in the original Wave 1c branch was the old counter's reading of an unchanged CSS tree, not a reduction. Wave 1c fix round: bar ink is chosen per state x theme and clears WCAG AA 4.5:1 on all nine fills (light gantt-ink-dark deepened #1e293b→#0f172a, an ink token, no fill changed); timeline paintAxis reads chrome tokens; INK_FALLBACK collapses to two shared hex constants, js_hex 73→70 (measured on the merged tree with the corrected counter: css_hex 13, css_rgba 14, js_hex 70, js_rgba 1, spacing 185, font_size 35, breakpoints 2)."
   ]
 }

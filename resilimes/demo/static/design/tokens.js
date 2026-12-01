@@ -56,7 +56,7 @@ const CHART = {
   "gantt-down": "#6b6258",
   "gantt-pm": "#808080",
   "gantt-idle": "#e7e2d8",
-  "gantt-ink-dark": "#1e293b",
+  "gantt-ink-dark": "#0f172a",
   "gantt-ink-light": "#ffffff",
   "fab-run": "#4589ff",
   "fab-setup": "#eb6200",
