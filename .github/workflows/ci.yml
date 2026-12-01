@@ -42,9 +42,19 @@ jobs:
       # The capture-baseline node driver (tests/test_capture_baseline.py)
       # runs node inline; pin it instead of relying on whatever the
       # runner image happens to ship, or the driver silently skips.
+      # The version is pinned exactly (like playwright 1.65.1 in the
+      # lockfile), so a node minor release cannot silently change
+      # driver behaviour. No `npm ci` here, and none is needed: the
+      # capture CLI tests run the tool from a tmp copy with no
+      # node_modules next to it, so they prove the argv guard and
+      # the preflight work with no playwright installed whatever
+      # this job installs (capture.mjs loads it lazily). Installing
+      # it here would only slow the job down and download a
+      # Chromium binary (package.json:9 postinstall) the suite
+      # never launches.
       - uses: actions/setup-node@v4
         with:
-          node-version: "24"
+          node-version: "24.22.1"
       - name: Install
         run: python -m pip install -r requirements-dev.txt
       # Full suite once per Python version. tests/conftest.py pins
