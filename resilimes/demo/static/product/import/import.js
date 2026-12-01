@@ -266,7 +266,78 @@
     return table;
   }
 
-  function parseContents(text) {
+  // A CSV file may or may not carry a header row. The first row counts
+  // as a header only when it looks like labels over values: every cell
+  // is non-empty text, no cell reads as a number, the cells are distinct,
+  // and the first data row holds a value — a finite number, or an ISO
+  // date-time with a time component (the page's own format carries
+  // timestamp columns, which Number() cannot see). A date without a time
+  // component does not count. The last condition is the positive
+  // evidence — without it, two text rows are indistinguishable from a
+  // header over one data row. The rule fails safe toward "data" whenever
+  // the first data row holds no value: a header mistaken for data only
+  // gets numbered columns, while data mistaken for a header would lose
+  // its first row.
+  // Known residual, disclosed in the PR: a headerless file whose first
+  // row is all text and whose first data row already holds a value
+  // (e.g. LOT-001,T1,OK over LOT-002,T1,7) is still read as a header
+  // and loses its first row — two rows carry no signal to tell the two
+  // readings apart. The note under the table makes that misread visible.
+  const ISO_DATETIME = /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(:\d{2})?(\.\d+)?(Z|[+-]\d{2}:?\d{2})?$/;
+
+  function isNumericCell(cell) {
+    if (typeof cell !== "string") return false;
+    const trimmed = cell.trim();
+    return trimmed !== "" && Number.isFinite(Number(trimmed));
+  }
+
+  function isValueCell(cell) {
+    if (typeof cell !== "string") return false;
+    return isNumericCell(cell) || ISO_DATETIME.test(cell.trim());
+  }
+
+  function hasHeaderRow(rows) {
+    const head = rows[0];
+    if (!head || !head.length) return false;
+    const seen = new Set();
+    for (const cell of head) {
+      if (typeof cell !== "string") return false;
+      const trimmed = cell.trim();
+      if (trimmed === "" || isNumericCell(cell)) return false;
+      if (seen.has(trimmed)) return false;
+      seen.add(trimmed);
+    }
+    const firstData = rows[1];
+    return !!firstData && firstData.some((cell) => isValueCell(cell));
+  }
+
+  // The CSV branch carries the same preview bounds as tableFromObjects:
+  // only the first MAX_COLUMNS columns and MAX_SHOWN rows are shown,
+  // `total` is the full data-row count and `columnsTotal` the first
+  // row's full column count, so the meta line and the truncation note
+  // report against the whole file, not the shown prefix.
+  function tableFromCsvRows(rows, columnName) {
+    if (rows.length < 2) return null;
+    const hasHeader = hasHeaderRow(rows);
+    const name = typeof columnName === "function" ? columnName : (n) => `Column ${n}`;
+    const allColumns = hasHeader ? rows[0] : rows[0].map((_, i) => name(i + 1));
+    const data = hasHeader ? rows.slice(1) : rows;
+    return {
+      columns: allColumns.slice(0, MAX_COLUMNS),
+      rows: data.slice(0, MAX_SHOWN).map((row) => row.slice(0, MAX_COLUMNS)),
+      total: data.length,
+      columnsTotal: rows[0].length,
+      hasHeader,
+    };
+  }
+
+  function headerNote(hasHeader, c) {
+    if (hasHeader === true) return (c && c.contentsHeaderNote) || "";
+    if (hasHeader === false) return (c && c.contentsNoHeaderNote) || "";
+    return "";
+  }
+
+  function parseContents(text, columnName) {
     const body = text.replace(/^\uFEFF+/, "");
     const trimmed = body.trim();
     if (!trimmed) return null;
@@ -290,14 +361,7 @@
       (row) => row.length > 1 || (row.length === 1 && row[0] !== "")
     );
     if (dataRows.length < 2) return null;
-    const header = dataRows[0];
-    const rest = dataRows.slice(1);
-    return {
-      columns: header.slice(0, MAX_COLUMNS),
-      rows: rest.slice(0, MAX_SHOWN).map((row) => row.slice(0, MAX_COLUMNS)),
-      total: rest.length,
-      columnsTotal: header.length,
-    };
+    return tableFromCsvRows(dataRows, columnName);
   }
 
   // One short line per fact the numbers hide: truncated columns, skipped
@@ -348,10 +412,22 @@
     for (const note of contentsNotes(table, c)) {
       host.appendChild(el("p", "hash", note));
     }
+    // Say which way the first row was read, so a misread header is visible
+    // instead of silently dropping a data row or numbering real headers.
+    // The note uses .hint, not the mono .hash of the meta line above, so
+    // the two lines cannot be read as one block of status text.
+    const headerLine = headerNote(table.hasHeader, c);
+    if (headerLine) host.appendChild(el("p", "hint", headerLine));
     const tableNode = el("table", "contents-table");
     const thead = el("thead");
     const headRow = el("tr");
-    for (const column of table.columns) headRow.append(el("th", "", column));
+    // Numbered columns are re-localised on every render: they were built
+    // from the language at submit time, and must follow a language switch
+    // like the note does. Real header names come from the file and stay.
+    const columns = table.hasHeader === false
+      ? table.columns.map((_, i) => fill(c.contentsColumn || "Column {n}", { n: i + 1 }))
+      : table.columns;
+    for (const column of columns) headRow.append(el("th", "", column));
     thead.appendChild(headRow);
     tableNode.appendChild(thead);
     const tbody = el("tbody");
@@ -396,7 +472,10 @@
       $("status").className = "status warn";
       return;
     }
-    state.contents = { name: file.name, table: parseContents(contents) };
+    state.contents = {
+      name: file.name,
+      table: parseContents(contents, (n) => fill(copy().contentsColumn || "Column {n}", { n })),
+    };
     renderContents();
     try {
       const response = await fetch("/api/explain/import", {
@@ -432,6 +511,6 @@
   // Pure parser functions, exposed for the node parity tests (same
   // pattern as window.ResiliTimeline); the page itself only uses them
   // through submit/renderContents.
-  window.ResiliImport = { parseCsv, parseContents, tableFromObjects, contentsNotes, truncateCell };
+  window.ResiliImport = { parseCsv, parseContents, tableFromObjects, hasHeaderRow, tableFromCsvRows, headerNote, isNumericCell, isValueCell, contentsNotes, truncateCell };
   init();
 })();

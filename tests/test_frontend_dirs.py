@@ -138,7 +138,8 @@ def test_i18n_json_fetch_is_versioned_everywhere() -> None:
     (back copy now reads "Back to the console") without versioning any of
     them, so a returning user can get new JS with stale strings. Same
     defect class as report.css in this increment, fixed in the same pass.
-    Version rule (per-asset counter, first versioning is v=1); the
+    Version rule (per-asset counter): v=2 follows the new import keys
+    (contentsColumn / contentsHeaderNote / contentsNoHeaderNote); the
     pre-existing timeline.css?v=2 anomaly from #124 is left as-is.
     """
     for script in (

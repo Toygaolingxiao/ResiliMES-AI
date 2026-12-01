@@ -3,7 +3,8 @@
 The page parses the file in the browser (CSV / JSON / JSON lines) and
 renders the first rows as a table, so the reader sees what was in the
 file, not only the verdict. The parser itself is browser JS; its
-behaviour is pinned by a node driver below (vm sandbox, same pattern as
+behaviour, including the header heuristic, is pinned by a node driver
+below (vm sandbox, same pattern as
 the timeline scope/whyHref parity tests), not by substring hooks alone.
 """
 
@@ -52,6 +53,87 @@ function eq(actual, expected) {
   return JSON.stringify(actual) === JSON.stringify(expected);
 }
 
+// Header heuristic: the first CSV row is a header only when it looks like
+// labels over values (all text, distinct, and the FIRST data row holds a
+// value — a finite number or an ISO date-time with a time component);
+// otherwise the row stays data and the columns are numbered.
+const headerCsv = F.parseContents("lot,tool,start\nLOT-1,T1,0\nLOT-2,T2,5\n");
+check("text header over numeric rows is a header",
+  headerCsv && headerCsv.hasHeader === true && eq(headerCsv.columns, ["lot", "tool", "start"])
+    && headerCsv.total === 2 && eq(headerCsv.rows, [["LOT-1", "T1", "0"], ["LOT-2", "T2", "5"]]),
+  headerCsv);
+const noHeaderCsv = F.parseContents("LOT-1,T1,0\nLOT-2,T2,5\n");
+check("headerless rows keep the first row as data with numbered columns",
+  noHeaderCsv && noHeaderCsv.hasHeader === false && eq(noHeaderCsv.columns, ["Column 1", "Column 2", "Column 3"])
+    && noHeaderCsv.total === 2 && eq(noHeaderCsv.rows[0], ["LOT-1", "T1", "0"]),
+  noHeaderCsv);
+check("all-text rows are data: no number means no positive header evidence",
+  (() => { const t = F.parseContents("a,b\nc,d\n"); return t && t.hasHeader === false && t.total === 2; })());
+check("numeric-looking header cells are data, not headers",
+  (() => { const t = F.parseContents("2023,2024\n100,200\n"); return t && t.hasHeader === false && t.total === 2; })());
+check("duplicate header cells are data",
+  F.parseContents("a,a\n1,2\n").hasHeader === false);
+check("an empty header cell is data",
+  F.parseContents("a,,c\n1,2,3\n").hasHeader === false);
+check("single text column over numbers is a header",
+  (() => { const t = F.parseContents("n\n1\n2\n"); return t && t.hasHeader === true && eq(t.columns, ["n"]) && t.total === 2; })());
+check("single numeric column is data",
+  (() => { const t = F.parseContents("1\n2\n3\n"); return t && t.hasHeader === false && t.total === 3; })());
+check("quoted header cell with a comma still needs numeric evidence",
+  F.parseContents('"lot,id",tool\n"LOT,1",T1\n').hasHeader === false);
+check("hasHeaderRow is the pure predicate",
+  F.hasHeaderRow([["a", "b"], ["1", "2"]]) === true
+    && F.hasHeaderRow([["1", "2"], ["3", "4"]]) === false
+    && F.hasHeaderRow([["a", "b"], ["c", "d"]]) === false
+    && F.hasHeaderRow([["a", "a"], ["1", "2"]]) === false);
+check("columnName function is honoured, default is Column N",
+  eq(F.tableFromCsvRows([["1", "2"], ["3", "4"]], (n) => `C${n}`).columns, ["C1", "C2"])
+    && eq(F.tableFromCsvRows([["1", "2"], ["3", "4"]]).columns, ["Column 1", "Column 2"]));
+check("tableFromCsvRows refuses a single row",
+  F.tableFromCsvRows([["a", "b"]]) === null);
+check("headerNote picks the matching line and stays silent without a key",
+  F.headerNote(true, { contentsHeaderNote: "H", contentsNoHeaderNote: "N" }) === "H"
+    && F.headerNote(false, { contentsHeaderNote: "H", contentsNoHeaderNote: "N" }) === "N"
+    && F.headerNote(undefined, { contentsHeaderNote: "H" }) === ""
+    && F.headerNote(true, {}) === "");
+check("JSON tables carry no header decision",
+  (() => { const t = F.parseContents('[{"a":1},{"a":2}]'); return t && eq(t.columns, ["a"]) && t.hasHeader === undefined; })());
+
+// Review follow-ups (2026-11-29): NaN/Infinity are text, not numbers;
+// the positive evidence comes from the FIRST data row only; ISO
+// date-times count as values; parseContents honours the columnName
+// function it is given.
+check("NaN header cell is text, so the row is a header",
+  F.parseContents("NaN,tool\n1,2\n").hasHeader === true);
+check("Infinity header cell is text, so the row is a header",
+  F.parseContents("Infinity,tool\n1,2\n").hasHeader === true);
+check("a number only in a later row is not header evidence",
+  (() => { const t = F.parseContents("a,b\nc,d\nx,1\n"); return t && t.hasHeader === false && t.total === 3; })());
+check("header over a numeric first data row stays a header when later rows are text",
+  (() => { const t = F.parseContents("lot,tool,start\nLOT-1,T1,0\nLOT-2,T2,ok\n"); return t && t.hasHeader === true && t.total === 2; })());
+check("a header over a text-only first data row is data, not a header",
+  (() => { const t = F.parseContents("lot,tool\nLOT-1,T1\nLOT-2,5\n"); return t && t.hasHeader === false && t.total === 3; })());
+check("single text column over a text first row is data",
+  (() => { const t = F.parseContents("name\nLOT-1\n5\n"); return t && t.hasHeader === false && t.total === 3; })());
+check("parseContents honours the columnName function it is given",
+  eq(F.parseContents("LOT-1,T1,0\nLOT-2,T2,5\n", (n) => `第${n}列`).columns, ["第1列", "第2列", "第3列"]));
+check("an ISO date-time in the first data row is header evidence",
+  (() => { const t = F.parseContents("lot,step,tool,event_type,timestamp\nLOT-1,S1,T1,start,2026-11-29T09:11:00\nLOT-2,S1,T1,end,2026-11-29T09:12:00\n"); return t && t.hasHeader === true && eq(t.columns, ["lot", "step", "tool", "event_type", "timestamp"]) && t.total === 2; })());
+check("a date without a time component is not header evidence",
+  (() => { const t = F.parseContents("lot,tool\nLOT-1,2026-11-29\nLOT-2,2026-11-30\n"); return t && t.hasHeader === false; })());
+// Known residual (disclosed in the PR): a two-row headerless file whose
+// second row already holds a value is still read as a header — two rows
+// carry no signal to tell the readings apart.
+check("known limit: two-row headerless file with a value in row two reads as a header",
+  (() => { const t = F.parseContents("LOT-1,T1\nLOT-2,5\n"); return t && t.hasHeader === true && t.total === 1; })());
+check("a +5 header cell is numeric, so the row is data",
+  F.parseContents("+5,tool\n1,2\n").hasHeader === false);
+check("full-width digits are not numeric evidence",
+  (() => { const t = F.parseContents("lot,tool\nLOT-1,\uFF11\uFF12\uFF13\n"); return t && t.hasHeader === false; })());
+check("header distinctness is case-sensitive",
+  F.parseContents("Lot,lot\n1,2\n").hasHeader === true);
+check("header names keep their raw spelling, untrimmed",
+  eq(F.parseContents(" lot , tool \n1,2\n").columns, [" lot ", " tool "]));
 // H2: a stray quote mid-field is literal text, not a quoted field.
 check("inch mark does not swallow the next row",
   eq(F.parseCsv('name,size\nnail,5" long\nbolt,3\n'),
@@ -195,8 +277,8 @@ def test_import_page_has_a_contents_section_under_the_result() -> None:
     html = (IMPORT / "import.html").read_text(encoding="utf-8")
     assert 'id="contents"' in html
     assert html.index('id="result"') < html.index('id="contents"')
-    # Anchor to the closing quote: a bare "?v=3" substring would also
-    # match "?v=30" / "?v=300" and silently pass a drifted version.
+    # Anchor to the closing quote: a bare "?v=4" substring would also
+    # match "?v=40" / "?v=400" and silently pass a drifted version.
     # The count pins the reference to exactly one <script> tag: a second
     # copy (e.g. a pasted duplicate with another version) must fail.
     assert '/assets/product/import/import.js?v=4"' in html
@@ -210,6 +292,18 @@ def test_import_script_parses_and_renders_the_file() -> None:
         "function parseContents",
         "function parseCsv",
         "function tableFromObjects",
+        "function hasHeaderRow",
+        "function tableFromCsvRows",
+        "function headerNote",
+        "function isNumericCell",
+        "function isValueCell",
+        "function renderContents",
+        "window.ResiliImport",
+        "contentsTitle",
+        "contentsMeta",
+        "contentsColumn",
+        "contentsHeaderNote",
+        "contentsNoHeaderNote",
         "function jsonLinesTable",
         "function renderContents",
         "function contentsNotes",
@@ -252,6 +346,9 @@ def test_contents_strings_exist_in_every_language() -> None:
         assert "{total}" in section["contentsMeta"]
         assert "{shown}" in section["contentsMeta"]
         assert "{name}" in section["contentsMeta"]
+        assert "{n}" in section["contentsColumn"]
+        assert section["contentsHeaderNote"].strip()
+        assert section["contentsNoHeaderNote"].strip()
         assert "{shown}" in section["contentsColumnsNote"]
         assert "{total}" in section["contentsColumnsNote"]
         assert "{skipped}" in section["contentsSkippedNote"]
