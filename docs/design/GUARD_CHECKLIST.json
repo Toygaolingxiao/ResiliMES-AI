@@ -114,6 +114,18 @@
       "why": "Wave 1 — scripted text-* / graphic-* contrast in CI"
     },
     {
+      "id": "style-spacing-counter-fixtures",
+      "file": "tests/test_style_budget.py",
+      "node": "test_spacing_counter_counts_shorthand_and_ignores_border",
+      "why": "11(c) — spacing counter fixtures; the counter's own ruler must be guarded (G2/G4)"
+    },
+    {
+      "id": "style-counted-css-file-set",
+      "file": "tests/test_style_budget.py",
+      "node": "test_counted_css_file_set_is_exact",
+      "why": "11(c) — counted CSS file set; dropping a file would silently undercount while line-level fixtures still pass (G2/G4 wiring)"
+    },
+    {
       "id": "capture-baseline-lib",
       "file": "tests/test_capture_baseline.py",
       "node": "test_capture_baseline_lib_parity",
