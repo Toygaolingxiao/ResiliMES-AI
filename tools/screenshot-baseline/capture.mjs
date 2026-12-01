@@ -24,16 +24,23 @@
  * - Worst case, a server that hangs on every shot costs
  *   49 x (30s goto timeout + --ready-timeout-ms) (about 4h29m at the
  *   300s default); the preflight below only proves GET / answers.
+ * - The argv guard and the preflight run before playwright is
+ *   loaded (see below): rejecting bad flags or an unreachable
+ *   server must work with no browser dependency installed, so the
+ *   CLI tests can run in CI without `npm ci`.
  */
 import { readFileSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
-import { chromium } from "playwright";
 import { buildManifest, pageIsReady, shotName } from "./lib.mjs";
 
 const require = createRequire(import.meta.url);
-const { version: playwrightVersion } = require("playwright/package.json");
+// Playwright is intentionally NOT imported statically: a static
+// import would die with ERR_MODULE_NOT_FOUND before the argv guard
+// or the preflight ever runs, in any checkout without node_modules
+// (CI has no `npm ci` step). It is loaded dynamically just before
+// the browser is launched, below.
 
 const __dir = dirname(fileURLToPath(import.meta.url));
 const matrix = JSON.parse(readFileSync(join(__dir, "matrix.json"), "utf8"));
@@ -186,6 +193,31 @@ try {
 }
 
 mkdirSync(outDir, { recursive: true });
+
+// Playwright is loaded only here, after the argv guard and the
+// preflight have had their say. A missing package is a clear error
+// telling the operator to run `npm ci`, not a module-resolution
+// stack trace — and it can only happen on the real capture path,
+// never on the early exits.
+let chromium;
+// NOTE: this `let` doubles as a tripwire — re-adding a static
+// `import { chromium } from "playwright"` at the top turns this
+// into a duplicate declaration (SyntaxError) instead of silently
+// resurrecting the CI failure the lazy import fixes.
+let playwrightVersion = "unknown";
+try {
+  ({ chromium } = await import("playwright"));
+} catch (error) {
+  console.error(
+    `playwright is not installed (${error.code || error.message}) — run \`npm ci\` in tools/screenshot-baseline`,
+  );
+  process.exit(1);
+}
+try {
+  // Cosmetic metadata only: a missing or unreadable package.json
+  // must not kill the capture.
+  ({ version: playwrightVersion } = require("playwright/package.json"));
+} catch (_) {}
 
 const browser = await chromium.launch();
 const browserVersion = browser.version();
