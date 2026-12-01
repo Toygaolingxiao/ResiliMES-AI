@@ -182,3 +182,151 @@ def test_dark_status_aliases_keep_their_role() -> None:
     assert "--idle-dot: var(--chart-gantt-pm)" not in styles
     assert "--line-strong: var(--muted)" not in styles
     assert 'html[data-theme="dark"] .fx-pill.st-run' not in fab
+
+
+def test_chart_gantt_keeps_nine_distinct_fills() -> None:
+    """Wave 1c: Schedule Viewer states stay nine hues — do not collapse into five."""
+    import json
+
+    tokens = json.loads((ROOT / "docs" / "design" / "tokens.json").read_text(encoding="utf-8"))
+    states = (
+        "gantt-processing",
+        "gantt-scheduled",
+        "gantt-reserved",
+        "gantt-waiting",
+        "gantt-transport",
+        "gantt-setup",
+        "gantt-down",
+        "gantt-pm",
+        "gantt-idle",
+    )
+    for theme in ("light", "dark"):
+        chart = tokens["chart"][theme]
+        fills = [chart[name]["value"].lower() for name in states]
+        assert len(fills) == 9
+        assert len(set(fills)) == 9, f"{theme} gantt fills collapsed: {fills}"
+    css = (ROOT / "resilimes" / "demo" / "static" / "design" / "tokens.css").read_text(
+        encoding="utf-8"
+    )
+    for name in states:
+        assert f"--chart-{name}:" in css
+    # Workshop tool states use fab-*, not timeline gantt-*
+    styles = (ROOT / "resilimes" / "demo" / "static" / "styles.css").read_text(encoding="utf-8")
+    assert "var(--chart-fab-down)" in styles or "var(--chart-fab-run)" in styles
+
+
+_GANTT_STATES = (
+    "processing",
+    "scheduled",
+    "reserved",
+    "waiting",
+    "transport",
+    "setup",
+    "down",
+    "pm",
+    "idle",
+)
+
+
+def _relative_luminance(hex_value: str) -> float:
+    h = hex_value.lstrip("#")
+    channels = [int(h[i : i + 2], 16) / 255 for i in (0, 2, 4)]
+
+    def linear(c: float) -> float:
+        return c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4
+
+    r, g, b = (linear(c) for c in channels)
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+
+def _contrast(a: str, b: str) -> float:
+    la, lb = _relative_luminance(a), _relative_luminance(b)
+    hi, lo = max(la, lb), min(la, lb)
+    return (hi + 0.05) / (lo + 0.05)
+
+
+def _timeline_js() -> str:
+    return (
+        ROOT / "resilimes" / "demo" / "static" / "product" / "timeline" / "timeline.js"
+    ).read_text(encoding="utf-8")
+
+
+def _js_object_block(js: str, const_name: str) -> str:
+    import re
+
+    match = re.search(rf"const {const_name} = \{{(.*?)\}};", js, re.DOTALL)
+    assert match, f"{const_name} not found in timeline.js"
+    return match.group(1)
+
+
+def test_chart_gantt_bar_ink_clears_aa() -> None:
+    """Wave 1c fix: bar label ink is chosen per state x theme and clears AA.
+
+    The old binary BAR_INK_LIGHT split left dark-theme idle at 1.91:1,
+    scheduled at 2.29:1 and transport at 2.53:1 (12px text needs 4.5:1).
+    This recomputes every pair from tokens.json plus the BAR_INK table in
+    timeline.js, and pins INK_FALLBACK to the light-theme token values.
+    """
+    import json
+    import re
+
+    tokens = json.loads((ROOT / "docs" / "design" / "tokens.json").read_text(encoding="utf-8"))
+    js = _timeline_js()
+    # The table must name its picks as (light, dark) tuples per state.
+    picks = {
+        state: (m.group(1), m.group(2))
+        for state in _GANTT_STATES
+        for m in [
+            re.search(
+                rf'{state}: \{{ light: "(light|dark)", dark: "(light|dark)" \}}',
+                _js_object_block(js, "BAR_INK"),
+            )
+        ]
+        if m
+    }
+    assert set(picks) == set(_GANTT_STATES), f"BAR_INK must cover all nine states: {picks}"
+
+    fails = []
+    for theme in ("light", "dark"):
+        chart = tokens["chart"][theme]
+        inks = {
+            "light": chart["gantt-ink-light"]["value"],
+            "dark": chart["gantt-ink-dark"]["value"],
+        }
+        for state in _GANTT_STATES:
+            fill = chart[f"gantt-{state}"]["value"]
+            ink = inks[picks[state][0 if theme == "light" else 1]]
+            ratio = _contrast(fill, ink)
+            if ratio < 4.5:
+                fails.append((theme, state, fill, ink, round(ratio, 2)))
+    assert not fails, f"bar ink below AA 4.5:1: {fails}"
+
+    # Fallback parity: with the theme layer gone, barInk uses the
+    # light-theme assignment; the hexes must equal the token values.
+    consts = dict(re.findall(r'const (INK_\w+_HEX) = "(#[0-9a-fA-F]{6})";', js))
+    fallback = dict(re.findall(r"(\w+): (INK_\w+_HEX),", _js_object_block(js, "INK_FALLBACK")))
+    assert set(fallback) == set(_GANTT_STATES), f"INK_FALLBACK states: {sorted(fallback)}"
+    light_inks = {
+        "light": tokens["chart"]["light"]["gantt-ink-light"]["value"].lower(),
+        "dark": tokens["chart"]["light"]["gantt-ink-dark"]["value"].lower(),
+    }
+    for state in _GANTT_STATES:
+        expected = light_inks[picks[state][0]]
+        actual = consts[fallback[state]].lower()
+        assert actual == expected, f"INK_FALLBACK[{state}]={actual} != light token ink {expected}"
+
+
+def test_timeline_fill_fallback_matches_tokens() -> None:
+    """FILL_FALLBACK is a second copy of the palette: pin it to tokens.json."""
+    import json
+    import re
+
+    tokens = json.loads((ROOT / "docs" / "design" / "tokens.json").read_text(encoding="utf-8"))
+    block = _js_object_block(_timeline_js(), "FILL_FALLBACK")
+    fallback = dict(re.findall(r'(\w+): "(#[0-9a-fA-F]{6})",', block))
+    assert set(fallback) == set(_GANTT_STATES), f"FILL_FALLBACK states: {sorted(fallback)}"
+    for state in _GANTT_STATES:
+        token_value = tokens["chart"]["light"][f"gantt-{state}"]["value"].lower()
+        assert fallback[state].lower() == token_value, (
+            f"FILL_FALLBACK[{state}]={fallback[state]} != token {token_value}"
+        )
