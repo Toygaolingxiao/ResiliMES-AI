@@ -108,4 +108,73 @@ def test_screenshot_matrix_covers_wave0_scope() -> None:
         * len(matrix.get("pseudo_widths", [max(widths)]))
     )
     assert matrix["expected_shot_count"] == expected
+
+    # Ready must prove the page painted its data, never a bare shell
+    # (F7): every page declares a ready predicate, its selector
+    # literally occurs in that page's HTML or JS shell source, it is
+    # not a statically-filled element, and the element starts empty
+    # (or childless) and is only filled by the page's JS.
+    static = ROOT / "resilimes" / "demo" / "static"
+    page_sources = {
+        "console": [
+            static / "index.html",
+            static / "workshop" / "console" / "console.js",
+        ],
+        "report": [static / "product" / "report" / "report.html"],
+        "import": [static / "product" / "import" / "import.html"],
+        "timeline": [static / "product" / "timeline" / "timeline.js"],
+    }
+    # Statically-filled elements that must never be a ready signal:
+    # #title already carries text, .tl-bars exists in the shell.
+    banned_selectors = {"#title", ".tl-bars", "h1", ".shell", "html", "body"}
+    # The only selectors a ready predicate may name, and the exact
+    # empty shape each must have in the static source. The shape is
+    # bound to the *declared* selector: swapping in a statically
+    # filled element (e.g. report `.back`, timeline `.tl-spacer`,
+    # console `.langs`) must fail even though that element occurs in
+    # the source. A comment mentioning the id does not match.
+    ready_pins = {
+        "console": {
+            "#version": [r'<button[^>]*id="version"[^>]*>\s*</button>'],
+        },
+        "report": {
+            "#seed-label": [r'<span id="seed-label">\s*</span>'],
+        },
+        "import": {
+            "#file-label": [r'<span id="file-label">\s*</span>'],
+        },
+        "timeline": {
+            ".tl-labels": [r'<div class="tl-labels">\s*</div>'],
+        },
+    }
+    # The timeline empty state is a second branch of the same kind,
+    # not a second selector: it must also start empty.
+    timeline_empty_shape = r'<p class="tl-empty" hidden>\s*</p>'
+    for page in matrix["pages"]:
+        assert "ready_selector" not in page, f"{page['id']}: stale ready_selector"
+        ready = page.get("ready") or {}
+        assert ready.get("kind") in ("text", "children", "console", "timeline"), page["id"]
+        selector = ready.get("selector") or ""
+        assert selector and selector not in banned_selectors, page["id"]
+        base_id = page["id"].removesuffix("-pseudo")
+        pins = ready_pins[base_id]
+        assert selector in pins, (
+            f"{page['id']}: ready selector {selector!r} is not a pinned "
+            f"empty-start element (allowed: {sorted(pins)})"
+        )
+        needle = selector.lstrip("#.")
+        sources = page_sources[base_id]
+        assert any(needle in source.read_text(encoding="utf-8") for source in sources), (
+            f"{page['id']}: ready selector {selector!r} not in page source"
+        )
+        combined = "\n".join(source.read_text(encoding="utf-8") for source in sources)
+        for shape in pins[selector]:
+            assert re.search(shape, combined), (
+                f"{page['id']}: ready element must start empty, no match for {shape!r}"
+            )
+        if ready.get("kind") == "timeline":
+            assert re.search(timeline_empty_shape, combined), (
+                f"{page['id']}: timeline empty state must start empty, "
+                f"no match for {timeline_empty_shape!r}"
+            )
     assert re.fullmatch(r"[0-9]+", str(matrix["expected_shot_count"]))
