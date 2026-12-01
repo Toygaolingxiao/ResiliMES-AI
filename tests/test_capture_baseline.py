@@ -14,10 +14,12 @@ them.
 
 from __future__ import annotations
 
+import http.server
 import json
 import re
 import shutil
 import subprocess
+import threading
 from pathlib import Path
 
 import pytest
@@ -288,6 +290,7 @@ def test_capture_rejects_bare_cli_flags() -> None:
         check=False,
     )
     assert bad_value.returncode == 2
+    assert "--ready-timeout-ms must be a positive number" in bad_value.stderr
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="node is not installed")
@@ -315,7 +318,168 @@ def test_capture_preflight_failure_drops_stale_manifest(tmp_path: Path) -> None:
         check=False,
     )
     assert result.returncode == 1, (result.returncode, result.stdout, result.stderr)
+    # The stderr anchor is the strong distinguisher: an exit 1 from a
+    # module-resolution failure (playwright missing) must not be
+    # mistaken for a preflight failure.
+    assert "preflight:" in result.stderr, result.stderr
     assert not stale.exists(), "stale manifest must be removed on preflight failure"
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node is not installed")
+def test_capture_cli_early_exits_without_playwright(tmp_path: Path) -> None:
+    """The argv guard and the preflight must work with no playwright.
+
+    capture.mjs loads playwright lazily, only when a browser is about
+    to launch. Prove it by running a copy of the tool where no
+    node_modules exists next to it: the copy has only capture.mjs,
+    lib.mjs and matrix.json. This is the CI shape (the test job runs
+    no `npm ci`), and it must behave exactly like the installed
+    tree — exit 2 on bare flags, exit 1 + stale-manifest drop on a
+    failed preflight. A reintroduced static playwright import fails
+    all three cases here even when node_modules is installed locally.
+    """
+    tool_dir = tmp_path / "tool"
+    tool_dir.mkdir()
+    for name in ("capture.mjs", "lib.mjs", "matrix.json"):
+        shutil.copy(BASELINE / name, tool_dir / name)
+    capture = tool_dir / "capture.mjs"
+
+    # Premise probe: the whole test rests on "playwright is not
+    # resolvable here". Prove it before asserting behaviour — if a
+    # node_modules ever appears above this tmp dir, the test must
+    # fail loudly instead of silently losing its power to catch a
+    # reintroduced static import.
+    probe = tool_dir / "probe_playwright_absent.mjs"
+    probe.write_text(
+        "await import('playwright').then(\n"
+        "  () => console.log('FOUND'),\n"
+        "  (error) => console.log(error.code || 'MISSING'),\n"
+        ");\n",
+        encoding="utf-8",
+    )
+    probe_result = subprocess.run(
+        ["node", str(probe)],
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
+    )
+    assert probe_result.returncode == 0, probe_result.stderr
+    assert "ERR_MODULE_NOT_FOUND" in probe_result.stdout, probe_result.stdout
+
+    for flag in ("--base", "--out", "--ready-timeout-ms"):
+        result = subprocess.run(
+            ["node", str(capture), flag],
+            capture_output=True,
+            text=True,
+            timeout=60,
+            check=False,
+        )
+        assert result.returncode == 2, (flag, result.returncode, result.stderr)
+        assert f"{flag} requires {flag}=<value>" in result.stderr
+    bad_value = subprocess.run(
+        ["node", str(capture), "--ready-timeout-ms=abc"],
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
+    )
+    assert bad_value.returncode == 2
+    assert "--ready-timeout-ms must be a positive number" in bad_value.stderr
+
+    out_dir = tmp_path / "baselines"
+    out_dir.mkdir()
+    stale = out_dir / "manifest.json"
+    stale.write_text('{"complete": true}', encoding="utf-8")
+    result = subprocess.run(
+        [
+            "node",
+            str(capture),
+            "--base=http://127.0.0.1:1",
+            f"--out={out_dir}",
+        ],
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
+    )
+    assert result.returncode == 1, (result.returncode, result.stdout, result.stderr)
+    assert "preflight:" in result.stderr, result.stderr
+    assert not stale.exists(), "stale manifest must be removed on preflight failure"
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node is not installed")
+def test_capture_missing_playwright_errors_clearly(tmp_path: Path) -> None:
+    """Without playwright, a reachable server must fail with a pointer, not a stack trace.
+
+    Copy the tool where no node_modules exists (same premise probe as
+    the early-exits test) and point it at a stub HTTP server that
+    answers 200, so the preflight passes and the run reaches the lazy
+    playwright import. The run must then exit 1 with the clear
+    `npm ci` pointer — never an ERR_MODULE_NOT_FOUND stack trace.
+    """
+    tool_dir = tmp_path / "tool"
+    tool_dir.mkdir()
+    for name in ("capture.mjs", "lib.mjs", "matrix.json"):
+        shutil.copy(BASELINE / name, tool_dir / name)
+    capture = tool_dir / "capture.mjs"
+
+    probe = tool_dir / "probe_playwright_absent.mjs"
+    probe.write_text(
+        "await import('playwright').then(\n"
+        "  () => console.log('FOUND'),\n"
+        "  (error) => console.log(error.code || 'MISSING'),\n"
+        ");\n",
+        encoding="utf-8",
+    )
+    probe_result = subprocess.run(
+        ["node", str(probe)],
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
+    )
+    assert probe_result.returncode == 0, probe_result.stderr
+    assert "ERR_MODULE_NOT_FOUND" in probe_result.stdout, probe_result.stdout
+
+    class _Stub(http.server.BaseHTTPRequestHandler):
+        def do_GET(self) -> None:
+            self.send_response(200)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+
+        def log_message(self, *args: object) -> None:
+            pass
+
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _Stub)
+    server.daemon_threads = True
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        port = server.server_address[1]
+        out_dir = tmp_path / "baselines"
+        result = subprocess.run(
+            [
+                "node",
+                str(capture),
+                f"--base=http://127.0.0.1:{port}",
+                f"--out={out_dir}",
+            ],
+            capture_output=True,
+            text=True,
+            timeout=60,
+            check=False,
+        )
+    finally:
+        server.shutdown()
+        server.server_close()
+    assert result.returncode == 1, (result.returncode, result.stdout, result.stderr)
+    assert "playwright is not installed" in result.stderr, result.stderr
+    assert "npm ci" in result.stderr, result.stderr
+    # The error must be a one-line pointer, not a Node stack trace
+    # (the code ERR_MODULE_NOT_FOUND is part of that one line).
+    assert len(result.stderr.strip().splitlines()) == 1, result.stderr
+    assert not (out_dir / "manifest.json").exists()
 
 
 def test_capture_matrix_ready_selectors_are_pinned() -> None:
