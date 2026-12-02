@@ -188,6 +188,93 @@ const manyTable = F.tableFromObjects(manyRows);
 check("250 rows materialise 100 with total 250",
   manyTable.rows.length === 100 && manyTable.total === 250, [manyTable.rows.length, manyTable.total]);
 
+// P2 (2026-12-02): ragged rows — the widest row sets the column count,
+// not the first row. A 2-column header over 22-column data rows used
+// to report columnsTotal 2 and render 2 <th> against 20 <td>, silently
+// dropping the 21st/22nd columns.
+const raggedNote = { contentsColumnsNote: "first {shown} of {total}", contentsSkippedNote: "skipped {skipped}" };
+const row22 = Array.from({ length: 22 }, (_, i) => i).join(",");
+const raggedTable = F.parseContents(`a,b\n${row22}\n${row22}\n`);
+check("ragged header keeps the true column count and aligns cells",
+  raggedTable && raggedTable.hasHeader === true && raggedTable.columnsTotal === 22
+    && raggedTable.columns.length === 20 && raggedTable.rows[0].length === 20
+    && eq(raggedTable.columns.slice(0, 2), ["a", "b"]) && raggedTable.columns[2] === "Column 3"
+    && raggedTable.generatedFrom === 2 && raggedTable.total === 2,
+  raggedTable);
+check("ragged header shows the truncation note",
+  eq(F.contentsNotes(raggedTable, raggedNote), ["first 20 of 22"]));
+const ragged5 = F.parseContents("a,b\n0,1,2,3,4\n0,1,2,3,4\n");
+check("ragged header within the cap shows all columns, numbered past the header",
+  ragged5 && ragged5.hasHeader === true && ragged5.columnsTotal === 5
+    && eq(ragged5.columns, ["a", "b", "Column 3", "Column 4", "Column 5"])
+    && ragged5.generatedFrom === 2 && ragged5.rows[0].length === 5,
+  ragged5);
+check("ragged header within the cap hides nothing, so no note",
+  eq(F.contentsNotes(ragged5, raggedNote), []));
+const raggedNoHeader = F.parseContents(`0,1\n${row22}\n${row22}\n`);
+check("ragged headerless rows count columns from the widest row",
+  raggedNoHeader && raggedNoHeader.hasHeader === false && raggedNoHeader.columnsTotal === 22
+    && raggedNoHeader.columns.length === 20 && raggedNoHeader.generatedFrom === 0
+    && raggedNoHeader.total === 3,
+  raggedNoHeader);
+check("generated column names honour the columnName function",
+  eq(F.parseContents("a,b\n0,1,2,3,4\n0,1,2,3,4\n", (n) => `第${n}列`).columns,
+    ["a", "b", "第3列", "第4列", "第5列"]));
+check("tableFromCsvRows records where generated names start",
+  F.tableFromCsvRows([["a", "b"], ["0", "1", "2"]]).generatedFrom === 2
+    && F.tableFromCsvRows([["a", "b"], ["0", "1"]]).generatedFrom === undefined
+    && F.tableFromCsvRows([["0", "1"], ["2", "3", "4"]]).generatedFrom === 0);
+check("a wider header than the data still sets the column count",
+  (() => { const t = F.tableFromCsvRows([["h0", "h1", "h2", "h3", "h4"], ["0", "1"], ["2", "3"]]);
+    return t && t.hasHeader === true && t.columnsTotal === 5 && eq(t.columns, ["h0", "h1", "h2", "h3", "h4"])
+      && t.generatedFrom === undefined && t.total === 2; })());
+// Disclosed limitation (PR §5): the width is file-wide, so a wide row
+// past the 100-row display window still widens the count and the note,
+// while every visible row stays narrow.
+check("the widest row counts even past the 100-row window",
+  (() => {
+    const first100 = Array.from({ length: 100 }, () => "0,1").join("\n");
+    const t = F.parseContents(`a,b\n${first100}\n${row22}\n0,1\n`);
+    return t && t.hasHeader === true && t.columnsTotal === 22 && t.total === 102
+      && t.rows.length === 100 && eq(F.contentsNotes(t, raggedNote), ["first 20 of 22"]);
+  })());
+
+// P1 (2026-12-02): an ISO date-time cell is a value, not a label — a
+// timestamp log's first row stays data instead of being read as a header.
+check("timestamp log keeps its first row as data",
+  (() => { const t = F.parseContents("2026-12-01T09:00:00,OK\n2026-12-01T09:01:00,OK\n");
+    return t && t.hasHeader === false && t.total === 2
+      && eq(t.rows[0], ["2026-12-01T09:00:00", "OK"]); })());
+check("single-column timestamp log keeps every row",
+  (() => { const t = F.parseContents("2026-12-01T09:00:00\n2026-12-01T09:01:00\n2026-12-01T09:02:00\n");
+    return t && t.hasHeader === false && t.total === 3; })());
+check("space-separated timestamp is a value too",
+  F.parseContents("2026-12-01 09:00:00,OK\n2026-12-01 09:01:00,OK\n").hasHeader === false);
+check("hasHeaderRow rejects ISO date-time header cells",
+  F.hasHeaderRow([["2026-12-01T09:00:00", "OK"], ["2026-12-01T09:01:00", "OK"]]) === false
+    && F.hasHeaderRow([["lot", "at"], ["LOT-1", "2026-12-01T09:00:00"]]) === true);
+check("a date without a time component is still text, not a value",
+  (() => { const t = F.parseContents("2026-12-01,OK\n2026-12-02,OK\n");
+    return t && t.hasHeader === false && t.total === 2; })());
+check("lowercase t/z timestamps are values too",
+  F.hasHeaderRow([["2026-12-01t09:00:00", "OK"], ["2026-12-01t09:01:00", "OK"]]) === false
+    && F.hasHeaderRow([["2026-12-01T09:00:00z", "OK"], ["2026-12-01T09:01:00z", "OK"]]) === false);
+check("an hour-only offset is a value",
+  (() => { const t = F.parseContents("2026-12-01T09:00:00+09,OK\n2026-12-01T09:01:00+09,OK\n");
+    return t && t.hasHeader === false && t.total === 2; })());
+check("an offset timestamp in the first data row is header evidence",
+  (() => { const t = F.parseContents("lot,at\nLOT-1,2026-12-01T09:00:00+09\nLOT-2,2026-12-01T09:01:00+09\n");
+    return t && t.hasHeader === true && t.total === 2; })());
+check("a comma decimal second is a value",
+  (() => { const t = F.parseContents('"2026-12-01T09:00:00,5",OK\n"2026-12-01T09:01:00,5",OK\n');
+    return t && t.hasHeader === false && t.total === 2; })());
+check("bare clock times are values, including date/time split columns",
+  F.hasHeaderRow([["09:00:00", "OK"], ["09:01:00", "OK"]]) === false
+    && F.hasHeaderRow([["2026-12-01", "09:00:00"], ["2026-12-02", "5"]]) === false
+    && F.parseContents("2026-12-01,09:00:00\n2026-12-02,09:01:00\n").hasHeader === false);
+check("a pure-date header over a numeric row is a header",
+  F.hasHeaderRow([["2026-12-01", "lot"], ["2026-12-02", "5"]]) === true);
+
 // H3: a broken JSONL line is skipped and counted, never folded into CSV.
 const partial = F.parseContents('{"a":1}\nBAD\n{"a":2}\n');
 check("broken JSONL line renders the good rows with a skip count",
@@ -277,14 +364,14 @@ def test_import_page_has_a_contents_section_under_the_result() -> None:
     html = (IMPORT / "import.html").read_text(encoding="utf-8")
     assert 'id="contents"' in html
     assert html.index('id="result"') < html.index('id="contents"')
-    # Anchor to the closing quote: a bare "?v=4" substring would also
-    # match "?v=40" / "?v=400" and silently pass a drifted version.
+    # Anchor to the closing quote: a bare "?v=5" substring would also
+    # match "?v=50" / "?v=500" and silently pass a drifted version.
     # Anchor to `src="` as well: without it a rewritten URL whose path
     # merely contains the target (e.g. `//assets/...` or a foreign
     # origin) would pass. The count pins the reference to exactly one
     # <script> tag: a second copy (e.g. a pasted duplicate with another
     # version) must fail.
-    assert 'src="/assets/product/import/import.js?v=4"' in html
+    assert 'src="/assets/product/import/import.js?v=5"' in html
     assert '/assets/product/import/import.js"' not in html
     assert html.count("/assets/product/import/import.js") == 1
 
@@ -368,4 +455,4 @@ def test_import_route_still_serves_the_page() -> None:
     assert 'id="contents"' in response.text
     # Served page must carry the same versioned script as the file on
     # disk; the disk-only pin above cannot catch a serving-layer drift.
-    assert 'src="/assets/product/import/import.js?v=4"' in response.text
+    assert 'src="/assets/product/import/import.js?v=5"' in response.text
