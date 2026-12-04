@@ -268,22 +268,27 @@
 
   // A CSV file may or may not carry a header row. The first row counts
   // as a header only when it looks like labels over values: every cell
-  // is non-empty text, no cell reads as a number, the cells are distinct,
-  // and the first data row holds a value — a finite number, or an ISO
-  // date-time with a time component (the page's own format carries
+  // is non-empty text, no cell reads as a value — a finite number, an
+  // ISO date-time with a time component, or a bare clock time (a
+  // timestamp log's first row is data, not a header: its cells are
+  // values, not labels) — the cells are distinct, and the first data
+  // row holds a value — a finite number, an ISO date-time with a time
+  // component, or a bare clock time (the page's own format carries
   // timestamp columns, which Number() cannot see). A date without a time
-  // component does not count. The last condition is the positive
-  // evidence — without it, two text rows are indistinguishable from a
-  // header over one data row. The rule fails safe toward "data" whenever
-  // the first data row holds no value: a header mistaken for data only
-  // gets numbered columns, while data mistaken for a header would lose
-  // its first row.
+  // component does not count. The last condition is the positive evidence — without it, two text rows are indistinguishable
+  // from a header over one data row. The rule fails safe toward "data"
+  // whenever the first data row holds no value: a header mistaken for
+  // data only gets numbered columns, while data mistaken for a header
+  // would lose its first row.
   // Known residual, disclosed in the PR: a headerless file whose first
   // row is all text and whose first data row already holds a value
   // (e.g. LOT-001,T1,OK over LOT-002,T1,7) is still read as a header
   // and loses its first row — two rows carry no signal to tell the two
   // readings apart. The note under the table makes that misread visible.
-  const ISO_DATETIME = /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(:\d{2})?(\.\d+)?(Z|[+-]\d{2}:?\d{2})?$/;
+  const ISO_DATETIME = /^\d{4}-\d{2}-\d{2}[Tt ]\d{2}:\d{2}(:\d{2})?([.,]\d+)?([Zz]|[+-]\d{2}(:?\d{2})?)?$/;
+  // A bare clock time is a value too (a timestamp log may split date and
+  // time into two columns); a date without a time component is not.
+  const TIME_ONLY = /^\d{2}:\d{2}(:\d{2})?([.,]\d+)?$/;
 
   function isNumericCell(cell) {
     if (typeof cell !== "string") return false;
@@ -293,7 +298,8 @@
 
   function isValueCell(cell) {
     if (typeof cell !== "string") return false;
-    return isNumericCell(cell) || ISO_DATETIME.test(cell.trim());
+    const trimmed = cell.trim();
+    return isNumericCell(cell) || ISO_DATETIME.test(trimmed) || TIME_ONLY.test(trimmed);
   }
 
   function hasHeaderRow(rows) {
@@ -303,7 +309,7 @@
     for (const cell of head) {
       if (typeof cell !== "string") return false;
       const trimmed = cell.trim();
-      if (trimmed === "" || isNumericCell(cell)) return false;
+      if (trimmed === "" || isValueCell(cell)) return false;
       if (seen.has(trimmed)) return false;
       seen.add(trimmed);
     }
@@ -313,21 +319,44 @@
 
   // The CSV branch carries the same preview bounds as tableFromObjects:
   // only the first MAX_COLUMNS columns and MAX_SHOWN rows are shown,
-  // `total` is the full data-row count and `columnsTotal` the first
+  // `total` is the full data-row count and `columnsTotal` the widest
   // row's full column count, so the meta line and the truncation note
-  // report against the whole file, not the shown prefix.
+  // report against the whole file, not the shown prefix. The width is
+  // the maximum over ALL rows, not the first row's: a ragged file (a
+  // 2-column header over 22-column data rows) used to report
+  // columnsTotal 2 and render 2 <th> against 20 <td>, silently dropping
+  // the 21st/22nd columns — the same silent-drop shape fixed for the
+  // JSON branch in PR 141. Data columns wider than the header get numbered
+  // names (the same `Column N` the headerless branch uses);
+  // `generatedFrom` records where the generated names start so the page
+  // can re-localise exactly those on a language switch.
   function tableFromCsvRows(rows, columnName) {
     if (rows.length < 2) return null;
     const hasHeader = hasHeaderRow(rows);
     const name = typeof columnName === "function" ? columnName : (n) => `Column ${n}`;
-    const allColumns = hasHeader ? rows[0] : rows[0].map((_, i) => name(i + 1));
+    let widest = 0;
+    for (const row of rows) if (row.length > widest) widest = row.length;
+    let allColumns;
+    let generatedFrom;
+    if (hasHeader) {
+      allColumns = rows[0].slice();
+      if (widest > rows[0].length) {
+        generatedFrom = rows[0].length;
+        for (let i = rows[0].length; i < widest; i++) allColumns.push(name(i + 1));
+      }
+    } else {
+      generatedFrom = 0;
+      allColumns = [];
+      for (let i = 0; i < widest; i++) allColumns.push(name(i + 1));
+    }
     const data = hasHeader ? rows.slice(1) : rows;
     return {
       columns: allColumns.slice(0, MAX_COLUMNS),
       rows: data.slice(0, MAX_SHOWN).map((row) => row.slice(0, MAX_COLUMNS)),
       total: data.length,
-      columnsTotal: rows[0].length,
+      columnsTotal: widest,
       hasHeader,
+      generatedFrom,
     };
   }
 
@@ -424,9 +453,12 @@
     // Numbered columns are re-localised on every render: they were built
     // from the language at submit time, and must follow a language switch
     // like the note does. Real header names come from the file and stay.
-    const columns = table.hasHeader === false
-      ? table.columns.map((_, i) => fill(c.contentsColumn || "Column {n}", { n: i + 1 }))
-      : table.columns;
+    // A ragged header table mixes both: `generatedFrom` marks the first
+    // generated position, and only those are re-localised.
+    const columns = table.columns.map((column, i) =>
+      table.hasHeader === false || (table.generatedFrom !== undefined && i >= table.generatedFrom)
+        ? fill(c.contentsColumn || "Column {n}", { n: i + 1 })
+        : column);
     for (const column of columns) headRow.append(el("th", "", column));
     thead.appendChild(headRow);
     tableNode.appendChild(thead);
