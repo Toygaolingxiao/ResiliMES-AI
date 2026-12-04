@@ -134,6 +134,22 @@
               </table>
             </section>
             <section data-panel="planning" class="tpl-list" hidden>
+              <form id="release-form" class="pick">
+                <label><span data-i18n="shell.releaseHorizon"></span> <input id="release-horizon" type="number" min="1" max="168" value="24"></label>
+                <label><span data-i18n="shell.releasePull"></span> <input id="release-pull" type="number" min="0" max="168" value="0" step="0.5"></label>
+                <button id="release-run" type="submit" data-i18n="shell.releaseRun"></button>
+              </form>
+              <p id="release-status" class="app-status" role="status"></p>
+              <table class="app-table" id="release-diff" hidden>
+                <thead>
+                  <tr>
+                    <th data-i18n="shell.colLot"></th>
+                    <th data-i18n="shell.colBefore"></th>
+                    <th data-i18n="shell.colAfter"></th>
+                  </tr>
+                </thead>
+                <tbody></tbody>
+              </table>
               <h2 data-i18n="shell.tools"></h2>
               <table class="app-table" id="plan-tools">
                 <thead>
