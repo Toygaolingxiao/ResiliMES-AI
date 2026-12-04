@@ -22,22 +22,37 @@ _TOKEN_EMIT = STATIC / "design"
 _HEX = re.compile(r"#[0-9a-fA-F]{3,8}\b")
 _RGBA = re.compile(r"rgba?\([^)]+\)")
 # A spacing declaration: <property>: <value>, where the property is one of
-# padding/margin/gap/row-gap/column-gap/inset, a padding-/margin- side, or
-# a bare top/right/bottom/left offset. The (?<![\w-]) guard keeps the
-# property name from matching inside a longer name: without it,
-# "border-top: 1px" matched as "top: 1px" and the border width was counted
-# as a spacing violation (11(c) fix). Group 1 is the whole declaration
-# value, so every px value in it is examined; shorthand later positions
-# used to be missed ("padding: 6px 14px" counted only the 6).
-# Calibre note: grid-gap, scroll-margin/scroll-padding and logical
-# properties (padding-inline etc.) are NOT in this set, so they are not
-# counted — a deliberate narrowing vs the old counter, which counted
-# grid-gap via substring match. No such property occurs in the counted
-# files today (verified 2026-11-24), so the 185 is unaffected.
+# padding/margin/gap/row-gap/column-gap/inset/border-spacing, a grid gap
+# (grid-gap/grid-row-gap/grid-column-gap), a padding-/margin-/scroll- side
+# (top/right/bottom/left), a logical form (padding/margin/inset/
+# scroll-padding/scroll-margin with -inline/-block/-inline-start/
+# -inline-end/-block-start/-block-end), or a bare top/right/bottom/left
+# offset. The (?<![\w-]) guard keeps the property name from matching inside
+# a longer name: without it, "border-top: 1px" matched as "top: 1px" and the
+# border width was counted as a spacing violation (11(c) fix). Group 1 is
+# the whole declaration value, so every px value in it is examined;
+# shorthand later positions used to be missed ("padding: 6px 14px" counted
+# only the 6).
+# Calibre note (candidate 18, 2026-12-03): the set above now covers grid-gap
+# (all three forms), border-spacing, and the logical/scroll families listed
+# above; the counted files contain none of the newly covered properties
+# (verified 2026-12-03 by full read of the four counted files; re-verify
+# with grep before merging), so the 185 is unaffected. Still NOT counted,
+# by design: width/height, line-height, letter-spacing, translate,
+# box-shadow offsets, border widths, margin-trim / inset-area /
+# scrollbar-gutter (keywords only, no px), and multi-line declarations
+# (line-level scan — see count_spacing_line).
 _COMMENT = re.compile(r"/\*.*?\*/")
 _SPACE = re.compile(
-    r"(?<![\w-])(?:padding|margin|gap|row-gap|column-gap|inset|"
-    r"(?:padding|margin)-(?:top|right|bottom|left)|"
+    r"(?<![\w-])(?:grid-row-gap|grid-column-gap|grid-gap|border-spacing|"
+    r"(?:padding|margin|inset|scroll-padding|scroll-margin)-"
+    r"(?:inline-start|inline-end|block-start|block-end)|"
+    r"(?:padding|margin|inset|scroll-padding|scroll-margin)-"
+    r"(?:inline|block)|"
+    r"(?:padding|margin|scroll-padding|scroll-margin)-"
+    r"(?:top|right|bottom|left)|"
+    r"padding|margin|gap|row-gap|column-gap|inset|"
+    r"scroll-padding|scroll-margin|"
     r"top|right|bottom|left)\s*:([^;{}]*)"
 )
 _PX_VALUE = re.compile(r"(\d+(?:\.\d+)?)px")
@@ -60,7 +75,11 @@ def load_baseline() -> dict[str, Any]:
     The baseline is the ratchet's anchor: budgets may only descend from
     it. Raising a budget without also editing that file fails CI; editing
     the baseline file is itself the deliberate, reviewable act, and the
-    test cannot check the reason given for it.
+    test cannot check the reason given for it. The file's bytes are
+    additionally hash-pinned (BASELINE_SHA256 in tests/test_style_budget.py):
+    editing the file without updating the pinned hash fails CI as well.
+    The pin stops silent JSON-only edits; a same-PR hash update, test
+    deletion, or loader edit still relies on human review of the diff.
     """
     return json.loads(BASELINE_PATH.read_text(encoding="utf-8"))
 
@@ -73,7 +92,10 @@ def count_spacing_line(line: str) -> int:
     Single-line /* ... */ comments are stripped first, so a commented-out
     declaration contributes 0; a comment opened on an earlier line is NOT
     stripped (line-level scan — known limitation, no such case in the
-    counted files). Decimal px values are compared as floats ("6.4px"
+    counted files). A declaration split across lines is likewise not
+    counted as one declaration (the value on the next line has no property
+    name on its line) — known limitation, not fixed by candidate 18.
+    Decimal px values are compared as floats ("6.4px"
     counts 1, "4.0px" counts 0); negative values count by magnitude
     ("margin: 0 -2px" counts 1, "margin: 0 -16px" counts 0).
     This is the counter's own ruler, pinned by fixture tests in
@@ -91,7 +113,13 @@ def count_spacing_line(line: str) -> int:
 
 
 def _skip_token_emit(path: Path) -> bool:
-    """Exclude generated design/tokens.* from hex-literal budgets."""
+    """Exclude the whole design/ subtree from hex-literal budgets.
+
+    That subtree holds the generated design/tokens.* (tokens.css /
+    tokens.js, whose contents are pinned by generator-comparison
+    tests) — but also the hand-written design/theme-colors.js, whose
+    contents no test pins (see candidate 18 residual disclosures).
+    """
     try:
         path.relative_to(_TOKEN_EMIT)
     except ValueError:
