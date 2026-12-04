@@ -1048,6 +1048,86 @@ Times in critic messages are the shift clock (the scenario horizon plus the minu
 | `timeline.tipDue` | Due | 交期 | 納期 |
 | `timeline.tipLate` | Due status | 交期状态 | 納期状態 |
 | `timeline.tipQtime` | Q-time | 排队时限 | Qタイム |
+| `shell.nav` | Products | 产品 | 製品 |
+| `shell.home` | Home | 首页 | ホーム |
+| `shell.homeLead` | The products on this fab, then master data. The demo is last. | 这条产线的产品，然后是主数据。演示在最后。 | このラインの製品、その次がマスタ。デモは最後です。 |
+| `shell.p1` | Long-range plan | 长期计划 | 長期計画 |
+| `shell.p2` | Schedule | 短期排程 | 短期スケジュール |
+| `shell.p3` | Dispatch | 实时派工 | 差立 |
+| `shell.p4` | Priority | 优先度 | 優先度 |
+| `shell.p5` | Explain | 说明 | 説明 |
+| `shell.report` | Report | 报告 | 報告書 |
+| `shell.cases` | Cases | 案件 | 案件 |
+| `shell.quality` | Quality | 质量 | 品質 |
+| `shell.verify` | Checks | 校验 | 検証 |
+| `shell.ai` | AI evidence | AI 证据 | AI エビデンス |
+| `shell.mdm` | Master data | 主数据 | マスタ |
+| `shell.import` | Import | 导入 | 取り込み |
+| `shell.workshop` | Fab floor | 车间 | 工場 |
+| `shell.legacy` | Demo | 演示 | デモ |
+| `shell.detail` | Detail | 详情 | 詳細 |
+| `shell.closeDetail` | Close detail | 关闭详情 | 詳細を閉じる |
+| `shell.loadError` | This page could not read the run. | 这一页读不到本次运行。 | このページは実行を読めませんでした。 |
+| `shell.noOverview` | This run has no shift overview. | 这次运行没有班次概览。 | この実行に直の概況はありません。 |
+| `shell.kpiOtd` | On-time delivery | 交期遵守率 | 納期遵守率 |
+| `shell.kpiRisk` | Lots at risk | 延误风险批次 | 遅延リスクロット |
+| `shell.kpiWip` | WIP | 在制 | 仕掛 |
+| `shell.kpiUtil` | Utilization | 稼动率 | 稼働率 |
+| `shell.p1blurb` | The plan this run already holds. Nothing new is calculated here. | 这次运行里已经有的计划。这里不重新计算投片。 | この実行がすでに持っている計画です。ここで投片は計算しません。 |
+| `shell.p2blurb` | The process Gantt for the recorded book. | 已记录运行的工序甘特图。 | 記録済みランの工程ガントです。 |
+| `shell.p3blurb` | Why a dispatch left the head of the queue. Nine reason codes. | 派工离开队列头的原因。共九个原因码。 | 差立がキュー先頭から外れる理由です。理由コードは九つです。 |
+| `shell.p4blurb` | Lots on the current queues. An empty score stays empty. | 当前队列上的批次。没有分数就保持空白。 | 現在のキューにあるロットです。点数が無いときは空のままです。 |
+| `shell.reportBlurb` | One lot, with the hash of the recorded bundle. | 一个批次，附上记录包的哈希。 | ロット 1 件と、記録束のハッシュです。 |
+| `shell.casesBlurb` | Follow-up cases loaded from a CaseBook file. | 从 CaseBook 文件读入的跟进案件。 | CaseBook ファイルから読むフォロー案件です。 |
+| `shell.qualityBlurb` | Scheduler metrics and the trust view. | 排程指标和可信度视图。 | スケジュール指標と信頼度のビューです。 |
+| `shell.mdmBlurb` | Tools and materials this run read. Not a version history. | 这次运行读到的设备和物料。不是版本史。 | この実行が読んだ装置と資材です。版の履歴ではありません。 |
+| `shell.importBlurb` | Read an event log. The schedule does not change. | 读入事件日志。排程不会被改动。 | イベントログを読みます。スケジュールは変わりません。 |
+| `shell.workshopBlurb` | The recorded SMT2020 fab. | 已记录的 SMT2020 产线。 | 記録済みの SMT2020 ラインです。 |
+| `shell.legacyBlurb` | The earlier console. Scenarios and reschedule stay here. | 早先的控制台。场景和重排仍在这里。 | 以前のコンソールです。シナリオと再スケジュールはここです。 |
+| `shell.sourceSample` | Sample fab | 样例车间 | サンプル工場 |
+| `shell.sourceSmt` | SMT2020 | SMT2020 | SMT2020 |
+| `shell.offline` | Offline | 离线 | オフライン |
+| `shell.planningLead` | Read-only. This is the plan already on the run, not a new start calculation. | 只读。这是运行里已有的计划，不是新的投片计算。 | 読み取り専用です。実行にある計画であり、新しい投片計算ではありません。 |
+| `shell.planningEmpty` | This run has no shift plan to list. | 这次运行没有可列出的班次计划。 | この実行に一覧できる直の計画はありません。 |
+| `shell.dispatchLead` | A start can leave the scheduled head for one of these reasons. The line still runs. | 一次开工可以因下列原因离开计划队首。产线仍然运行。 | 着手は次の理由で計画の先頭から外れます。ラインは止まりません。 |
+| `shell.priorityLead` | Queues on the current plan. Score fields stay blank until a weighted score exists. | 当前计划上的队列。加权分还没有时，分数保持空白。 | 現在の計画のキューです。加重点数が無いとき、点数は空のままです。 |
+| `shell.priorityEmpty` | This run has no queues to list. | 这次运行没有可列出的队列。 | この実行に一覧できるキューはありません。 |
+| `shell.mdmLead` | The snapshot this run read. There is no version history on this page. | 这次运行读到的快照。这一页没有版本史。 | この実行が読んだスナップショットです。このページに版の履歴はありません。 |
+| `shell.mdmEmpty` | This run did not return tools or materials. | 这次运行没有返回设备或物料。 | この実行は装置も資材も返していません。 |
+| `shell.tools` | Tools | 设备 | 装置 |
+| `shell.wip` | WIP by step | 按工序的在制 | 工程別の仕掛 |
+| `shell.materials` | Materials | 物料 | 資材 |
+| `shell.colTool` | Tool | 设备 | 装置 |
+| `shell.colState` | State | 状态 | 状態 |
+| `shell.colLot` | Lot | 批次 | ロット |
+| `shell.colStep` | Step | 工序 | 工程 |
+| `shell.colArea` | Area | 区域 | エリア |
+| `shell.colMaterial` | Material | 物料 | 資材 |
+| `shell.colOnHand` | On hand | 在手 | 手持ち |
+| `shell.colCode` | Code | 代码 | コード |
+| `shell.colReason` | Reason | 原因 | 理由 |
+| `shell.colScore` | Score | 分数 | 点数 |
+| `shell.scoreEmpty` | not scored | 未计分 | 未採点 |
+| `shell.p1code` | P1 | P1 | P1 |
+| `shell.p2code` | P2 | P2 | P2 |
+| `shell.p3code` | P3 | P3 | P3 |
+| `shell.p4code` | P4 | P4 | P4 |
+| `shell.p5code` | P5 | P5 | P5 |
+| `shell.reasons.qtime_urgent` | Q-time is about to expire | Q-time 即将超时 | Q-time が迫っている |
+| `shell.reasons.batch_ready` | The batch is ready | 批次已凑齐 | バッチが揃った |
+| `shell.reasons.setup` | Setup is shorter | 换型更短 | 段取りが短い |
+| `shell.reasons.not_arrived` | The lot has not arrived | 批次未到达 | ロットが未着 |
+| `shell.reasons.ineligible` | The tool is not qualified | 设备无资格 | その装置では処理できない |
+| `shell.reasons.tool_down` | The tool is down | 设备宕机 | 装置が停止している |
+| `shell.reasons.pm` | It clashes with PM | 与 PM 冲突 | PM と重なる |
+| `shell.reasons.hold` | The lot is on hold | 批次被保留 | 保留中 |
+| `shell.reasons.schedule_stale` | The schedule has expired | 计划已过期 | 計画の期限が切れている |
+| `shell.states.run` | Running | 加工 | 加工 |
+| `shell.states.down` | Down | 宕机 | 停止 |
+| `shell.states.idle` | Idle | 空闲 | 空き |
+| `shell.states.ok` | In stock | 充足 | 充足 |
+| `shell.states.short` | Short | 短缺 | 不足 |
+| `shell.states.maintenance` | Maintenance | 维护 | 保全 |
 ## AI shift lead study progress (new, needs zh/ja review)
 
 The `shiftLead.*` keys label the study progress card in the console rail

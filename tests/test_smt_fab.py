@@ -118,7 +118,7 @@ def test_api_default_lists_the_full_fab_scenarios() -> None:
     }
     assert all(item["kind"] == "group" for item in payload["bay"])
     assert "LITHO-02" not in {item["id"] for item in payload["bay"]}
-    page = client.get("/")
+    page = client.get("/legacy")
     assert "query-line" in page.text
 
 

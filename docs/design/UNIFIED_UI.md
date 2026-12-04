@@ -112,23 +112,24 @@ SMT2020 时默认标签变成车间「概況」，横标签前面多七项，左
 
 落地页是产品首页，不是控制台。控制台降为「デモ」，留在导航底部。
 
+日语标签用现场说法（長期計画、短期スケジュール、差立、マスタ）。中文是长期计划、短期排程、实时派工、主数据。
+
 ```
-ホーム            /
-計画        P1    /planning
-排程        P2    /timeline
-派工        P3    /dispatch
-優先度      P4    /priority
-説明        P5
-  報告書          /report
-  案件            /cases          → 控制台案件面板（同一壳，标签预选）
-  品質            /quality        → 控制台指標面板
-  検証            /verify         → 控制台検証面板
-  AI              /ai             → 控制台 AI 面板
-主データ          /mdm
-取り込み          /import
-工場              /workshop       仅当 /api/health 的 fab 为 smt2020
-  概況 … 日次指標  /workshop?tab=  现有七个视图，不复制一份
-デモ              /legacy         现在的 /
+ホーム                 /
+長期計画        P1     /planning
+短期スケジュール P2     /timeline
+差立            P3     /dispatch
+優先度          P4     /priority
+報告書          P5     /report
+  案件                 /cases          → 控制台案件面板（同一壳，标签预选）
+  品質                 /quality        → 控制台指標面板
+  検証                 /verify         → 控制台検証面板
+  AI                   /ai             → 控制台 AI 面板
+マスタ                 /mdm
+取り込み               /import
+工場                   /workshop       仅当 /api/health 的 fab 为 smt2020
+  概況 … 日次指標       /workshop?tab=  现有七个视图，不复制一份
+デモ                   /legacy         现在的 /
 ```
 
 分组在左导航里用短标题隔开，顺序固定：首页、P1–P4、P5、底座（主数据、导入）、条件项（工場）、デモ。P5 的子项默认展开。当前页 `aria-current="page"`。

@@ -1315,3 +1315,125 @@ details[open]::details-content { block-size: auto; }
 .cases .case-facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 2px 12px; margin: 8px 0; }
 .cases .case-facts dt { font-size: var(--text-label); font-weight: 600; }
 .cases .case-facts dd { margin: 0; overflow-wrap: anywhere; }
+
+/* Product shell. Spacing stays on 0/4/8/12/16. Colours are tokens only.
+   48px bar and 220/320 columns are height and width, not spacing. */
+.app {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  background: var(--ground);
+  color: var(--ink);
+}
+.app-top {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  height: 48px;
+  padding: 0 16px;
+  border-bottom: 1px solid var(--line);
+  background: var(--card);
+}
+.app-brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ink);
+  font-weight: 600;
+  font-size: 16px;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.app-context {
+  margin: 0;
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted);
+  font-size: 13px;
+}
+.app-top-tools { display: flex; align-items: center; gap: 8px; }
+.app-frame { flex: 1 1 auto; min-height: 0; display: flex; }
+.app-nav {
+  width: 220px;
+  flex: 0 0 220px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px;
+  overflow: auto;
+  background: var(--card);
+  border-right: 1px solid var(--line);
+}
+.app-nav a[hidden], tr[hidden] { display: none; }
+.app-nav a {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 32px;
+  padding: 8px;
+  color: var(--ink);
+  font-size: 14px;
+  text-decoration: none;
+}
+.app-nav a.nav-sub { padding-left: 16px; }
+.app-nav a:hover { background: var(--layer-hover); }
+.app-nav a[aria-current="page"] { background: var(--layer-hover); font-weight: 600; }
+.app-nav .nav-code, .app-index .nav-code {
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.app-stage { flex: 1 1 auto; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.app-pagehead { padding: 12px 16px 8px; }
+.app-pagehead h1 { font-size: 16px; }
+.app-status { margin: 4px 0 0; color: var(--muted); font-size: 13px; max-width: 72ch; }
+.app-content { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 0 16px 16px; }
+.app-content h2 { margin: 16px 0 8px; }
+.app-content h2:first-child { margin-top: 0; }
+.app-kpis, .app-index, .app-table { width: 100%; border-collapse: collapse; }
+.app-kpis { margin: 0 0 16px; }
+.app-kpis th, .app-index th, .app-index td, .app-table th, .app-table td {
+  padding: 8px;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+}
+.app-kpis th { padding: 4px 8px; color: var(--muted); font-size: 12px; font-weight: 400; }
+.app-kpis td { font-size: 16px; }
+.app-index a { color: var(--accent); }
+.app-table tbody tr { cursor: pointer; }
+.app-table tbody tr.is-selected, .app-index tbody tr.is-selected { background: var(--layer-hover); }
+.app-detail {
+  width: 320px;
+  flex: 0 0 320px;
+  overflow: auto;
+  padding: 12px;
+  background: var(--card);
+  border-left: 1px solid var(--line);
+}
+.app-detail-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.app-detail h2 { font-size: 14px; color: var(--ink); }
+.app-detail button {
+  border: 1px solid var(--line-strong);
+  background: var(--sheet);
+  padding: 4px 8px;
+  font-size: 12px;
+}
+.app-detail dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 12px; margin: 12px 0 0; }
+.app-detail dt { color: var(--muted); font-size: 12px; }
+.app-detail dd { margin: 0; font-size: 14px; overflow-wrap: anywhere; }
+@media (max-width: 1023px) {
+  .app-frame { flex-direction: column; }
+  .app-nav {
+    width: auto;
+    flex-direction: row;
+    flex-wrap: wrap;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .app-detail { width: auto; flex: 0 0 auto; border-left: 0; border-top: 1px solid var(--line); }
+}
