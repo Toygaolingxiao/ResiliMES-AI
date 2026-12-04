@@ -309,40 +309,51 @@
     });
   }
 
+  function setBusy(on) {
+    const content = document.querySelector(".app-content");
+    if (content) content.setAttribute("aria-busy", on ? "true" : "false");
+  }
+
   async function load() {
     const panel = panelId();
     let health = null;
     let scenarios = null;
+    setBusy(true);
     try {
-      health = await getJson("/api/health");
-    } catch (err) {
-      const status = document.getElementById("page-status");
-      if (status) status.textContent = text("shell.loadError");
+      try {
+        health = await getJson("/api/health");
+      } catch (err) {
+        const status = document.getElementById("page-status");
+        if (status) status.textContent = text("shell.loadError");
+      }
+      if (health) {
+        const source = health.fab === "smt2020" ? text("shell.sourceSmt") : text("shell.sourceSample");
+        const mode = health.llm === "mock" ? text("shell.offline") : (health.label || "");
+        const context = document.getElementById("app-context");
+        if (context) {
+          context.textContent = [source, mode, health.horizon || ""].filter(Boolean).join(" · ");
+        }
+        showWorkshop(health.fab === "smt2020");
+      }
+      if (panel === "dispatch") {
+        paintDispatch();
+        return;
+      }
+      if (!OWNED.has(panel)) return;
+      try {
+        scenarios = await getJson("/api/scenarios");
+      } catch (err) {
+        const status = document.getElementById("page-status");
+        if (status) status.textContent = text("shell.loadError");
+        return;
+      }
+      if (panel === "home") paintHome(scenarios.overview);
+      else if (panel === "planning") paintPlanning(scenarios);
+      else if (panel === "priority") paintPriority(scenarios.overview);
+      else if (panel === "mdm") paintMdm(scenarios);
+    } finally {
+      setBusy(false);
     }
-    if (health) {
-      const source = health.fab === "smt2020" ? text("shell.sourceSmt") : text("shell.sourceSample");
-      const mode = health.llm === "mock" ? text("shell.offline") : (health.label || "");
-      document.getElementById("app-context").textContent = [source, mode, health.horizon || ""]
-        .filter(Boolean)
-        .join(" · ");
-      showWorkshop(health.fab === "smt2020");
-    }
-    if (panel === "dispatch") {
-      paintDispatch();
-      return;
-    }
-    if (!OWNED.has(panel)) return;
-    try {
-      scenarios = await getJson("/api/scenarios");
-    } catch (err) {
-      const status = document.getElementById("page-status");
-      if (status) status.textContent = text("shell.loadError");
-      return;
-    }
-    if (panel === "home") paintHome(scenarios.overview);
-    else if (panel === "planning") paintPlanning(scenarios);
-    else if (panel === "priority") paintPriority(scenarios.overview);
-    else if (panel === "mdm") paintMdm(scenarios);
   }
 
   async function init() {

@@ -1449,3 +1449,16 @@ details[open]::details-content { block-size: auto; }
 }
 .app-filters a[aria-current="page"] { color: var(--ink); font-weight: 600; box-shadow: inset 0 -2px 0 var(--accent); }
 .app-content > .panel { min-height: 12px; }
+.app-stage > .pick {
+  margin: 0 0 8px;
+  border-radius: 0;
+  border-left: 0;
+  border-right: 0;
+  background: var(--card);
+}
+.app-nav a:focus-visible, .app-filters a:focus-visible, .app-content a:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.app-content .empty { margin: 8px 0; color: var(--muted); }
+.app-content[aria-busy="true"] .panel { color: var(--muted); }
