@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Any
 
 from fastapi import FastAPI, HTTPException
-from fastapi.responses import FileResponse, RedirectResponse, StreamingResponse
+from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -325,26 +325,24 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             return FileResponse(_STATIC / "page.html")
 
         @app.get("/cases")
-        def cases_page() -> RedirectResponse:
-            return RedirectResponse(url="/legacy?tab=cases", status_code=307)
+        def cases_page() -> FileResponse:
+            return FileResponse(_STATIC / "product" / "cases" / "cases.html")
 
         @app.get("/quality")
-        def quality_page() -> RedirectResponse:
-            return RedirectResponse(url="/legacy?tab=analyze", status_code=307)
+        def quality_page() -> FileResponse:
+            return FileResponse(_STATIC / "product" / "quality" / "quality.html")
 
         @app.get("/verify")
-        def verify_page() -> RedirectResponse:
-            return RedirectResponse(url="/legacy?tab=verify", status_code=307)
+        def verify_page() -> FileResponse:
+            return FileResponse(_STATIC / "product" / "verify" / "verify.html")
 
         @app.get("/ai")
-        def ai_page() -> RedirectResponse:
-            return RedirectResponse(url="/legacy?tab=ai", status_code=307)
+        def ai_page() -> FileResponse:
+            return FileResponse(_STATIC / "product" / "ai" / "ai.html")
 
         @app.get("/workshop")
-        def workshop_page(tab: str = "overview") -> RedirectResponse:
-            allowed = {"overview", "tools", "flow", "lots", "batches", "events", "kpis"}
-            name = tab if tab in allowed else "overview"
-            return RedirectResponse(url=f"/legacy?tab=fab-{name}", status_code=307)
+        def workshop_page() -> FileResponse:
+            return FileResponse(_STATIC / "product" / "workshop" / "workshop.html")
 
         @app.get("/report")
         def report_page() -> FileResponse:

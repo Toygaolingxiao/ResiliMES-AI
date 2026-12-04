@@ -1261,7 +1261,9 @@
         "ok": "In stock",
         "short": "Short",
         "maintenance": "Maintenance"
-      }
+      },
+      "verifyBlurb": "Constraint results after a reschedule. Run one from the demo.",
+      "aiBlurb": "Shift handover, notes, and checked answers."
     }
   },
   "zh": {
@@ -2526,7 +2528,9 @@
         "ok": "充足",
         "short": "短缺",
         "maintenance": "维护"
-      }
+      },
+      "verifyBlurb": "重排之后的约束结果。在演示里跑一次。",
+      "aiBlurb": "交接班、记录，以及核对过的回答。"
     }
   },
   "ja": {
@@ -3791,7 +3795,9 @@
         "ok": "充足",
         "short": "不足",
         "maintenance": "保全"
-      }
+      },
+      "verifyBlurb": "再スケジュール後の制約結果です。デモで一度実行します。",
+      "aiBlurb": "引き継ぎ、記録、照合済みの回答です。"
     }
   }
 }

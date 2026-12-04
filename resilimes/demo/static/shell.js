@@ -11,6 +11,11 @@
     "/report": "report",
     "/import": "import",
     "/timeline": "timeline",
+    "/cases": "cases",
+    "/quality": "quality",
+    "/verify": "verify",
+    "/ai": "ai",
+    "/workshop": "workshop",
   };
   const OWNED = new Set(["home", "planning", "dispatch", "priority", "mdm"]);
   const TITLES = {
@@ -280,18 +285,21 @@
         if (window.ResiliTheme) window.ResiliTheme.invalidate();
       });
     }
-    document.getElementById("detail-close").addEventListener("click", closeDetail);
+    const closer = document.getElementById("detail-close");
+    if (closer) closer.addEventListener("click", closeDetail);
     document.addEventListener("keydown", (event) => {
       if (event.key === "Escape") closeDetail();
     });
-    document.querySelector(".app-content").addEventListener("click", (event) => {
+    const content = document.querySelector(".app-content");
+    if (!content) return;
+    content.addEventListener("click", (event) => {
       if (event.target.closest("a")) return;
       const row = event.target.closest("tbody tr");
       if (!row) return;
       if (row.classList.contains("is-selected")) closeDetail();
       else openDetail(row);
     });
-    document.querySelector(".app-content").addEventListener("keydown", (event) => {
+    content.addEventListener("keydown", (event) => {
       if (event.key !== "Enter" && event.key !== " ") return;
       const row = event.target.closest("tbody tr");
       if (!row) return;
@@ -341,7 +349,7 @@
     const saved = stored("resilimes.lang");
     lang = saved === "zh" || saved === "en" || saved === "ja" ? saved : "ja";
     try {
-      const catalog = await getJson("/assets/i18n.json?v=3");
+      const catalog = await getJson("/assets/i18n.json?v=4");
       copy = catalog[lang] || catalog.ja || {};
     } catch (err) {
       copy = {};

@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>工場</title>
+    <script>
+      try {
+        if (localStorage.getItem("resilimes.theme") === "dark") {
+          document.documentElement.dataset.theme = "dark";
+        }
+      } catch (e) {}
+    </script>
+    <link rel="stylesheet" href="/assets/design/tokens.css?v=2" />
+    <link rel="stylesheet" href="/assets/styles.css" />
+    <link rel="stylesheet" href="/assets/fab.css" />
+  </head>
+  <body>
+    <div class="app">
+      <header class="app-top">
+        <a class="app-brand" href="/">
+          <span class="mark" aria-hidden="true"><i></i><i></i><i></i></span>
+          <span>ResiliMES</span>
+        </a>
+        <p id="app-context" class="app-context"></p>
+        <div class="app-top-tools">
+          <div class="langs" role="group">
+            <button type="button" data-lang="ja">日本語</button>
+            <button type="button" data-lang="zh">中文</button>
+            <button type="button" data-lang="en">English</button>
+          </div>
+          <button type="button" id="theme" class="theme"></button>
+        </div>
+      </header>
+      <div class="app-frame">
+
+        <nav class="app-nav" aria-label="product">
+          <a href="/"><span data-i18n="shell.home"></span></a>
+          <a href="/planning"><span data-i18n="shell.p1"></span><span class="nav-code">P1</span></a>
+          <a href="/timeline"><span data-i18n="shell.p2"></span><span class="nav-code">P2</span></a>
+          <a href="/dispatch"><span data-i18n="shell.p3"></span><span class="nav-code">P3</span></a>
+          <a href="/priority"><span data-i18n="shell.p4"></span><span class="nav-code">P4</span></a>
+          <a href="/report"><span data-i18n="shell.report"></span><span class="nav-code">P5</span></a>
+          <a class="nav-sub" href="/cases"><span data-i18n="shell.cases"></span></a>
+          <a class="nav-sub" href="/quality"><span data-i18n="shell.quality"></span></a>
+          <a class="nav-sub" href="/verify"><span data-i18n="shell.verify"></span></a>
+          <a class="nav-sub" href="/ai"><span data-i18n="shell.ai"></span></a>
+          <a href="/mdm"><span data-i18n="shell.mdm"></span></a>
+          <a href="/import"><span data-i18n="shell.import"></span></a>
+          <a href="/workshop" data-nav="workshop" hidden><span data-i18n="shell.workshop"></span></a>
+          <a href="/legacy"><span data-i18n="shell.legacy"></span></a>
+        </nav>
+
+        <div class="app-stage">
+          <header class="app-pagehead">
+            <h1 id="page-title" data-i18n="shell.workshop"></h1>
+            <p id="page-status" class="app-status" data-i18n="shell.workshopBlurb"></p>
+          </header>
+
+          <nav class="app-filters" aria-label="workshop">
+            <a href="/workshop?tab=overview" data-fab="overview" data-i18n="fab.tabs.overview"></a>
+            <a href="/workshop?tab=tools" data-fab="tools" data-i18n="fab.tabs.tools"></a>
+            <a href="/workshop?tab=flow" data-fab="flow" data-i18n="fab.tabs.flow"></a>
+            <a href="/workshop?tab=lots" data-fab="lots" data-i18n="fab.tabs.lots"></a>
+            <a href="/workshop?tab=batches" data-fab="batches" data-i18n="fab.tabs.batches"></a>
+            <a href="/workshop?tab=events" data-fab="events" data-i18n="fab.tabs.events"></a>
+            <a href="/workshop?tab=kpis" data-fab="kpis" data-i18n="fab.tabs.kpis"></a>
+          </nav>
+
+          <div class="app-content tpl-dashboard">
+            <div id="panel-fab" class="panel scroll fab"></div>
+          </div>
+        </div>
+        <aside id="detail" class="app-detail" hidden>
+          <div class="app-detail-bar">
+            <h2 data-i18n="shell.detail"></h2>
+            <button type="button" id="detail-close" data-i18n="shell.closeDetail"></button>
+          </div>
+          <dl id="detail-body"></dl>
+        </aside>
+      </div>
+    </div>
+    <div id="tip" class="tip" hidden></div>
+    <script src="/assets/shell.js?v=2"></script>
+    <script src="/assets/product/boot.js?v=1"></script>
+    <script src="/assets/design/tokens.js?v=2"></script>
+    <script src="/assets/design/theme-colors.js?v=1"></script>
+    <script src="/assets/workshop/overview/overview.js"></script>
+    <script>
+      ResiliBoot.ready.then(() => {
+        const allowed = ["overview", "tools", "flow", "lots", "batches", "events", "kpis"];
+        const asked = new URLSearchParams(location.search).get("tab") || "overview";
+        const name = allowed.includes(asked) ? asked : "overview";
+        document.querySelectorAll("[data-fab]").forEach((link) => {
+          if (link.getAttribute("data-fab") === name) link.setAttribute("aria-current", "page");
+        });
+        if (window.Fab) Fab.show(name);
+      });
+    </script>
+  </body>
+</html>

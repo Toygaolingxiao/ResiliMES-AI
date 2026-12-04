@@ -1128,6 +1128,8 @@ Times in critic messages are the shift clock (the scenario horizon plus the minu
 | `shell.states.ok` | In stock | 充足 | 充足 |
 | `shell.states.short` | Short | 短缺 | 不足 |
 | `shell.states.maintenance` | Maintenance | 维护 | 保全 |
+| `shell.verifyBlurb` | Constraint results after a reschedule. Run one from the demo. | 重排之后的约束结果。在演示里跑一次。 | 再スケジュール後の制約結果です。デモで一度実行します。 |
+| `shell.aiBlurb` | Shift handover, notes, and checked answers. | 交接班、记录，以及核对过的回答。 | 引き継ぎ、記録、照合済みの回答です。 |
 ## AI shift lead study progress (new, needs zh/ja review)
 
 The `shiftLead.*` keys label the study progress card in the console rail

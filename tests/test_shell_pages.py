@@ -20,7 +20,7 @@ def test_home_is_the_product_page_and_the_console_moved() -> None:
     client = _client()
     home = client.get("/")
     assert home.status_code == 200
-    assert 'src="/assets/shell.js?v=1"' in home.text
+    assert 'src="/assets/shell.js?v=2"' in home.text
     assert 'href="/planning"' in home.text
     assert 'href="/dispatch"' in home.text
     assert 'href="/priority"' in home.text
@@ -35,19 +35,27 @@ def test_home_is_the_product_page_and_the_console_moved() -> None:
         assert 'class="app"' in client.get(path).text
 
 
-def test_product_aliases_open_the_console_tab() -> None:
+def test_console_views_are_standalone_pages() -> None:
+    """Left nav opens a page. It does not drop the reader into a console tab."""
     client = _client()
-    cases = client.get("/cases", follow_redirects=False)
-    assert cases.status_code == 307
-    assert cases.headers["location"] == "/legacy?tab=cases"
-    quality = client.get("/quality", follow_redirects=False)
-    assert quality.headers["location"] == "/legacy?tab=analyze"
-    workshop = client.get("/workshop", follow_redirects=False)
-    assert workshop.headers["location"] == "/legacy?tab=fab-overview"
-    bogus = client.get("/workshop?tab=nope", follow_redirects=False)
-    assert bogus.headers["location"] == "/legacy?tab=fab-overview"
-    assert "knownTabs" in client.get("/assets/workshop/console/console.js").text
+    expected = {
+        "/cases": 'id="panel-cases"',
+        "/quality": 'id="panel-analyze"',
+        "/verify": 'id="panel-verify"',
+        "/ai": 'id="panel-ai"',
+        "/workshop": 'id="panel-fab"',
+    }
+    for path, marker in expected.items():
+        page = client.get(path, follow_redirects=False)
+        assert page.status_code == 200, path
+        assert "panel-recover" not in page.text
+        assert 'class="app"' in page.text
+        assert marker in page.text
+        assert "/assets/product/boot.js?v=1" in page.text
+    workshop = client.get("/workshop?tab=tools")
+    assert 'data-fab="tools"' in workshop.text
     assert 'id="panel-cases"' in client.get("/legacy").text
+    assert "knownTabs" in client.get("/assets/workshop/console/console.js").text
 
 
 def test_dispatch_reason_copy_matches_the_simulator() -> None:
