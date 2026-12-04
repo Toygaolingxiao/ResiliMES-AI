@@ -1139,6 +1139,16 @@ Times in critic messages are the shift clock (the scenario horizon plus the minu
 | `shell.releaseChanged` | Showing {shown} of {n} lots whose release moved. | 投片时间有变化的 {n} 个批次中，显示 {shown} 个。 | 投入時刻が変わった {n} 件中 {shown} 件を表示。 |
 | `shell.colBefore` | Previous | 以前 | 以前 |
 | `shell.colAfter` | New | 这次 | 今回 |
+| `shell.mdmNote` | Edits here are a versioned overlay. The schedule still reads the published snapshot. | 这里的修改是带版本的覆盖层。排程仍读已发布的快照。 | ここでの変更は版を残す上書きです。スケジュールは公開スナップショットを読みます。 |
+| `shell.mdmEntity` | Object | 对象 | 対象 |
+| `shell.mdmField` | Field | 字段 | 項目 |
+| `shell.mdmBefore` | Before | 改前 | 変更前 |
+| `shell.mdmAfter` | After | 改后 | 変更後 |
+| `shell.mdmSave` | Save version | 保存版本 | 版を保存 |
+| `shell.mdmVersions` | Versions | 版本 | 版 |
+| `shell.mdmRevert` | Revert | 恢复 | 戻す |
+| `shell.mdmWhen` | When | 时间 | いつ |
+| `shell.mdmWho` | Who | 谁 | 誰 |
 ## AI shift lead study progress (new, needs zh/ja review)
 
 The `shiftLead.*` keys label the study progress card in the console rail

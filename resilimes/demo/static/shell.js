@@ -285,6 +285,13 @@
         if (window.ResiliTheme) window.ResiliTheme.invalidate();
       });
     }
+    const mdmForm = document.getElementById("mdm-form");
+    if (mdmForm) {
+      mdmForm.addEventListener("submit", (event) => {
+        event.preventDefault();
+        submitMdm();
+      });
+    }
     const releaseForm = document.getElementById("release-form");
     if (releaseForm) {
       releaseForm.addEventListener("submit", (event) => {
@@ -314,6 +321,83 @@
       if (row.classList.contains("is-selected")) closeDetail();
       else openDetail(row);
     });
+  }
+
+  async function loadMdmHistory() {
+    const table = document.getElementById("mdm-versions");
+    if (!table) return;
+    try {
+      const body = await getJson("/api/mdm/versions");
+      const versions = body.versions || [];
+      const tbody = table.querySelector("tbody");
+      tbody.replaceChildren();
+      for (const item of versions) {
+        const tr = document.createElement("tr");
+        const who = `${item.entity || ""} ${item.object_id || ""}`.trim();
+        for (const value of [item.at, item.actor, who, item.field, item.before, item.after]) {
+          const td = document.createElement("td");
+          td.textContent = value == null ? "" : String(value);
+          tr.appendChild(td);
+        }
+        const action = document.createElement("td");
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "run quiet";
+        button.textContent = text("shell.mdmRevert");
+        button.addEventListener("click", () => revertMdm(item.id));
+        action.appendChild(button);
+        tr.appendChild(action);
+        tbody.appendChild(tr);
+      }
+    } catch (err) {
+      const status = document.getElementById("mdm-status");
+      if (status) status.textContent = text("shell.loadError");
+    }
+  }
+
+  async function submitMdm() {
+    const status = document.getElementById("mdm-status");
+    const payload = {
+      actor: "planner",
+      entity: document.getElementById("mdm-entity").value,
+      object_id: document.getElementById("mdm-id").value,
+      field: document.getElementById("mdm-field").value,
+      before: document.getElementById("mdm-before").value,
+      after: document.getElementById("mdm-after").value,
+    };
+    try {
+      const response = await fetch("/api/mdm/changes", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      if (!response.ok) {
+        if (status) status.textContent = text("shell.loadError");
+        return;
+      }
+      if (status) status.textContent = "";
+      await loadMdmHistory();
+    } catch (err) {
+      if (status) status.textContent = text("shell.loadError");
+    }
+  }
+
+  async function revertMdm(versionId) {
+    const status = document.getElementById("mdm-status");
+    try {
+      const response = await fetch("/api/mdm/revert", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ actor: "planner", version_id: versionId }),
+      });
+      if (!response.ok) {
+        if (status) status.textContent = text("shell.loadError");
+        return;
+      }
+      await loadMdmHistory();
+    } catch (err) {
+      if (status) status.textContent = text("shell.loadError");
+    }
   }
 
   function paintRelease(record) {
@@ -403,7 +487,10 @@
       if (panel === "home") paintHome(scenarios.overview);
       else if (panel === "planning") paintPlanning(scenarios);
       else if (panel === "priority") paintPriority(scenarios.overview);
-      else if (panel === "mdm") paintMdm(scenarios);
+      else if (panel === "mdm") {
+      paintMdm(scenarios);
+      await loadMdmHistory();
+    }
     } finally {
       setBusy(false);
     }
@@ -413,7 +500,7 @@
     const saved = stored("resilimes.lang");
     lang = saved === "zh" || saved === "en" || saved === "ja" ? saved : "ja";
     try {
-      const catalog = await getJson("/assets/i18n.json?v=5");
+      const catalog = await getJson("/assets/i18n.json?v=6");
       copy = catalog[lang] || catalog.ja || {};
     } catch (err) {
       copy = {};

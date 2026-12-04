@@ -199,6 +199,42 @@
               </table>
             </section>
             <section data-panel="mdm" class="tpl-list" hidden>
+              <p class="app-status" data-i18n="shell.mdmNote"></p>
+              <form id="mdm-form" class="pick">
+                <label><span data-i18n="shell.mdmEntity"></span>
+                  <select id="mdm-entity">
+                    <option value="tool">tool</option>
+                    <option value="material">material</option>
+                  </select>
+                </label>
+                <label><span data-i18n="shell.colTool"></span> <input id="mdm-id" type="text" maxlength="80"></label>
+                <label><span data-i18n="shell.mdmField"></span>
+                  <select id="mdm-field">
+                    <option value="status">status</option>
+                    <option value="state">state</option>
+                    <option value="on_hand">on_hand</option>
+                  </select>
+                </label>
+                <label><span data-i18n="shell.mdmBefore"></span> <input id="mdm-before" type="text" maxlength="80"></label>
+                <label><span data-i18n="shell.mdmAfter"></span> <input id="mdm-after" type="text" maxlength="80"></label>
+                <button type="submit" data-i18n="shell.mdmSave"></button>
+              </form>
+              <p id="mdm-status" class="app-status" role="status"></p>
+              <h2 data-i18n="shell.mdmVersions"></h2>
+              <table class="app-table" id="mdm-versions">
+                <thead>
+                  <tr>
+                    <th data-i18n="shell.mdmWhen"></th>
+                    <th data-i18n="shell.mdmWho"></th>
+                    <th data-i18n="shell.mdmEntity"></th>
+                    <th data-i18n="shell.mdmField"></th>
+                    <th data-i18n="shell.mdmBefore"></th>
+                    <th data-i18n="shell.mdmAfter"></th>
+                    <th></th>
+                  </tr>
+                </thead>
+                <tbody></tbody>
+              </table>
               <h2 data-i18n="shell.tools"></h2>
               <table class="app-table" id="mdm-tools">
                 <thead>

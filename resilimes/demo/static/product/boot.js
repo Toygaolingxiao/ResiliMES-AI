@@ -121,7 +121,7 @@ window.ResiliBoot = {
     }
     if (state.lang !== "ja" && state.lang !== "zh" && state.lang !== "en") state.lang = "ja";
     try {
-      COPY = await getJson("/assets/i18n.json?v=5");
+      COPY = await getJson("/assets/i18n.json?v=6");
     } catch (err) {
       COPY = { en: {}, zh: {}, ja: {} };
     }

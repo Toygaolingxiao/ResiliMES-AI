@@ -29,6 +29,7 @@ from resilimes.api.intents import (
     confirm_intent,
     propose_intent,
 )
+from resilimes.api.mdm_api import router as mdm_router
 from resilimes.api.planning_api import router as planning_router
 from resilimes.api.quality import router as quality_router
 from resilimes.api.timeline import router as timeline_router
@@ -290,6 +291,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(insight_router)
     app.include_router(explain_router)
     app.include_router(planning_router)
+    app.include_router(mdm_router)
     app.include_router(timeline_router)
     app.include_router(quality_router)
 
