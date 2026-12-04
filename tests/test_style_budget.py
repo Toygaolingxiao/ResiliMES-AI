@@ -310,6 +310,8 @@ def test_counted_js_file_set_is_exact() -> None:
     below its budget while every other test still passed. This test is
     the JS mirror of test_counted_css_file_set_is_exact: paths (not
     just basenames) are pinned, and every file must be a regular file.
+    The unified shell added ``shell.js`` and ``product/boot.js``; both stay
+    in the counted set so dropping either would no longer lower js_hex quietly.
     """
     from resilimes.design.violations import STATIC, _iter_js
 
@@ -317,6 +319,7 @@ def test_counted_js_file_set_is_exact() -> None:
     assert names == [
         "ai.js",
         "motion.js",
+        "product/boot.js",
         "product/cases/cases.js",
         "product/evidence/evidence.js",
         "product/explanation/explanation.js",
@@ -326,6 +329,7 @@ def test_counted_js_file_set_is_exact() -> None:
         "product/replay/replay.js",
         "product/report/report.js",
         "product/timeline/timeline.js",
+        "shell.js",
         "workshop/console/console.js",
         "workshop/overview/overview.js",
     ], f"counted JS file set drifted: {names}"
