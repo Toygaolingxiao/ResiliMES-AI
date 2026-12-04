@@ -50,11 +50,16 @@ def test_pages_are_split_and_the_console_route_still_works() -> None:
     client = TestClient(
         create_app(Settings(mode="mock", fab="sample", horizon=HORIZON, scout_signing_secret="x"))
     )
-    page = client.get("/")
+    page = client.get("/legacy")
     assert page.status_code == 200
     assert 'id="panel-recover"' in page.text
     assert 'id="panel-cases"' in page.text
     assert "/assets/product/cases/cases.js" in page.text
+    home = client.get("/")
+    assert home.status_code == 200
+    assert 'class="app"' in home.text
+    assert 'href="/legacy"' in home.text
+    assert 'id="panel-recover"' not in home.text
     console = client.get("/assets/workshop/console/console.js")
     assert console.status_code == 200
     assert "function paint(" in console.text
@@ -84,6 +89,7 @@ def test_product_pages_share_console_back_and_peer_links() -> None:
     assert 'href="/timeline"' in index.text
     assert 'href="/report"' in index.text
     assert 'href="/import"' in index.text
+    assert 'href="/legacy"' in index.text
     for path in ("/report", "/import"):
         page = client.get(path)
         assert page.status_code == 200
@@ -138,9 +144,8 @@ def test_i18n_json_fetch_is_versioned_everywhere() -> None:
     (back copy now reads "Back to the console") without versioning any of
     them, so a returning user can get new JS with stale strings. Same
     defect class as report.css in this increment, fixed in the same pass.
-    Version rule (per-asset counter): v=2 follows the new import keys
-    (contentsColumn / contentsHeaderNote / contentsNoHeaderNote); the
-    pre-existing timeline.css?v=2 anomaly from #124 is left as-is.
+    Version rule (per-asset counter): v=3 follows the shell strings
+    (home, product nav, dispatch reason codes). v=2 was the import keys.
     """
     for script in (
         "product/import/import.js",
@@ -149,12 +154,14 @@ def test_i18n_json_fetch_is_versioned_everywhere() -> None:
         "workshop/console/console.js",
     ):
         text = (STATIC / script).read_text(encoding="utf-8")
-        assert '/assets/i18n.json?v=2"' in text
+        assert '/assets/i18n.json?v=3"' in text
         assert '"/assets/i18n.json"' not in text
+    shell = (STATIC / "shell.js").read_text(encoding="utf-8")
+    assert '/assets/i18n.json?v=3"' in shell
     client = TestClient(
         create_app(Settings(mode="mock", fab="sample", horizon=HORIZON, scout_signing_secret="x"))
     )
-    served = client.get("/assets/i18n.json?v=2")
+    served = client.get("/assets/i18n.json?v=3")
     assert served.status_code == 200
     assert "Back to the console" in served.text
 
@@ -187,7 +194,7 @@ def test_quality_report_page_wiring() -> None:
     served_quality = client.get("/assets/product/quality/quality.js")
     assert served_quality.status_code == 200
     assert "function paintAnalyze" in served_quality.text
-    page = client.get("/")
+    page = client.get("/legacy")
     assert page.status_code == 200
     assert "/assets/product/quality/quality-report.js" in page.text
     # The trust view's strings and styles exist in all three languages.

@@ -108,7 +108,9 @@ def test_import_route_accepts_a_file_and_the_page_is_linked():
     page = client.get("/import")
     assert page.status_code == 200
     assert "/assets/product/import/import.js" in page.text
-    index = client.get("/")
+    index = client.get("/legacy")
     assert 'id="import-link"' in index.text
     assert 'href="/import"' in index.text
     assert 'id="panel-recover"' in index.text
+    home = client.get("/")
+    assert 'href="/import"' in home.text

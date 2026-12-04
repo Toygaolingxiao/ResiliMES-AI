@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>ResiliMES</title>
+    <script>
+      try {
+        if (localStorage.getItem("resilimes.theme") === "dark") {
+          document.documentElement.dataset.theme = "dark";
+        }
+      } catch (e) {}
+    </script>
+    <link rel="stylesheet" href="/assets/design/tokens.css?v=2" />
+    <link rel="stylesheet" href="/assets/styles.css" />
+  </head>
+  <body>
+    <div class="app">
+      <header class="app-top">
+        <a class="app-brand" href="/">
+          <span class="mark" aria-hidden="true"><i></i><i></i><i></i></span>
+          <span>ResiliMES</span>
+        </a>
+        <p id="app-context" class="app-context"></p>
+        <div class="app-top-tools">
+          <div class="langs" role="group">
+            <button type="button" data-lang="ja">日本語</button>
+            <button type="button" data-lang="zh">中文</button>
+            <button type="button" data-lang="en">English</button>
+          </div>
+          <button type="button" id="theme" class="theme"></button>
+        </div>
+      </header>
+      <div class="app-frame">
+        <nav class="app-nav" aria-label="product">
+          <a href="/"><span data-i18n="shell.home"></span></a>
+          <a href="/planning"><span data-i18n="shell.p1"></span><span class="nav-code">P1</span></a>
+          <a href="/timeline"><span data-i18n="shell.p2"></span><span class="nav-code">P2</span></a>
+          <a href="/dispatch"><span data-i18n="shell.p3"></span><span class="nav-code">P3</span></a>
+          <a href="/priority"><span data-i18n="shell.p4"></span><span class="nav-code">P4</span></a>
+          <a href="/report"><span data-i18n="shell.report"></span><span class="nav-code">P5</span></a>
+          <a class="nav-sub" href="/cases"><span data-i18n="shell.cases"></span></a>
+          <a class="nav-sub" href="/quality"><span data-i18n="shell.quality"></span></a>
+          <a class="nav-sub" href="/verify"><span data-i18n="shell.verify"></span></a>
+          <a class="nav-sub" href="/ai"><span data-i18n="shell.ai"></span></a>
+          <a href="/mdm"><span data-i18n="shell.mdm"></span></a>
+          <a href="/import"><span data-i18n="shell.import"></span></a>
+          <a href="/workshop" data-nav="workshop" hidden><span data-i18n="shell.workshop"></span></a>
+          <a href="/legacy"><span data-i18n="shell.legacy"></span></a>
+        </nav>
+        <div class="app-stage">
+          <header class="app-pagehead">
+            <h1 id="page-title"></h1>
+            <p id="page-status" class="app-status" role="status"></p>
+          </header>
+          <div class="app-content">
+            <section data-panel="home" hidden>
+              <table class="app-kpis" id="home-kpis" hidden>
+                <thead>
+                  <tr>
+                    <th data-i18n="shell.kpiOtd"></th>
+                    <th data-i18n="shell.kpiRisk"></th>
+                    <th data-i18n="shell.kpiWip"></th>
+                    <th data-i18n="shell.kpiUtil"></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td id="kpi-otd" class="num"></td>
+                    <td id="kpi-risk" class="num"></td>
+                    <td id="kpi-wip" class="num"></td>
+                    <td id="kpi-util" class="num"></td>
+                  </tr>
+                </tbody>
+              </table>
+              <table class="app-index">
+                <tbody>
+                  <tr>
+                    <th scope="row"><a href="/planning" data-i18n="shell.p1"></a></th>
+                    <td class="nav-code">P1</td>
+                    <td data-i18n="shell.p1blurb"></td>
+                  </tr>
+                  <tr>
+                    <th scope="row"><a href="/timeline" data-i18n="shell.p2"></a></th>
+                    <td class="nav-code">P2</td>
+                    <td data-i18n="shell.p2blurb"></td>
+                  </tr>
+                  <tr>
+                    <th scope="row"><a href="/dispatch" data-i18n="shell.p3"></a></th>
+                    <td class="nav-code">P3</td>
+                    <td data-i18n="shell.p3blurb"></td>
+                  </tr>
+                  <tr>
+                    <th scope="row"><a href="/priority" data-i18n="shell.p4"></a></th>
+                    <td class="nav-code">P4</td>
+                    <td data-i18n="shell.p4blurb"></td>
+                  </tr>
+                  <tr>
+                    <th scope="row"><a href="/report" data-i18n="shell.report"></a></th>
+                    <td class="nav-code">P5</td>
+                    <td data-i18n="shell.reportBlurb"></td>
+                  </tr>
+                  <tr>
+                    <th scope="row"><a href="/cases" data-i18n="shell.cases"></a></th>
+                    <td></td>
+                    <td data-i18n="shell.casesBlurb"></td>
+                  </tr>
+                  <tr>
+                    <th scope="row"><a href="/quality" data-i18n="shell.quality"></a></th>
+                    <td></td>
+                    <td data-i18n="shell.qualityBlurb"></td>
+                  </tr>
+                  <tr>
+                    <th scope="row"><a href="/mdm" data-i18n="shell.mdm"></a></th>
+                    <td></td>
+                    <td data-i18n="shell.mdmBlurb"></td>
+                  </tr>
+                  <tr>
+                    <th scope="row"><a href="/import" data-i18n="shell.import"></a></th>
+                    <td></td>
+                    <td data-i18n="shell.importBlurb"></td>
+                  </tr>
+                  <tr data-nav-row="workshop" hidden>
+                    <th scope="row"><a href="/workshop" data-i18n="shell.workshop"></a></th>
+                    <td></td>
+                    <td data-i18n="shell.workshopBlurb"></td>
+                  </tr>
+                  <tr>
+                    <th scope="row"><a href="/legacy" data-i18n="shell.legacy"></a></th>
+                    <td></td>
+                    <td data-i18n="shell.legacyBlurb"></td>
+                  </tr>
+                </tbody>
+              </table>
+            </section>
+            <section data-panel="planning" class="tpl-list" hidden>
+              <h2 data-i18n="shell.tools"></h2>
+              <table class="app-table" id="plan-tools">
+                <thead>
+                  <tr>
+                    <th data-i18n="shell.colTool"></th>
+                    <th data-i18n="shell.colArea"></th>
+                    <th data-i18n="shell.colState"></th>
+                    <th data-i18n="shell.colLot"></th>
+                  </tr>
+                </thead>
+                <tbody></tbody>
+              </table>
+              <h2 data-i18n="shell.wip"></h2>
+              <table class="app-table" id="plan-wip">
+                <thead>
+                  <tr>
+                    <th data-i18n="shell.colStep"></th>
+                    <th class="num" data-i18n="shell.kpiWip"></th>
+                  </tr>
+                </thead>
+                <tbody></tbody>
+              </table>
+            </section>
+            <section data-panel="dispatch" class="tpl-list" hidden>
+              <table class="app-table" id="dispatch-reasons">
+                <thead>
+                  <tr>
+                    <th data-i18n="shell.colCode"></th>
+                    <th data-i18n="shell.colReason"></th>
+                  </tr>
+                </thead>
+                <tbody></tbody>
+              </table>
+            </section>
+            <section data-panel="priority" class="tpl-list" hidden>
+              <table class="app-table" id="priority-rows">
+                <thead>
+                  <tr>
+                    <th data-i18n="shell.colTool"></th>
+                    <th data-i18n="shell.colLot"></th>
+                    <th data-i18n="shell.colStep"></th>
+                    <th data-i18n="shell.colState"></th>
+                    <th data-i18n="shell.colScore"></th>
+                  </tr>
+                </thead>
+                <tbody></tbody>
+              </table>
+            </section>
+            <section data-panel="mdm" class="tpl-list" hidden>
+              <h2 data-i18n="shell.tools"></h2>
+              <table class="app-table" id="mdm-tools">
+                <thead>
+                  <tr>
+                    <th data-i18n="shell.colTool"></th>
+                    <th data-i18n="shell.colState"></th>
+                  </tr>
+                </thead>
+                <tbody></tbody>
+              </table>
+              <h2 data-i18n="shell.materials"></h2>
+              <table class="app-table" id="mdm-materials">
+                <thead>
+                  <tr>
+                    <th data-i18n="shell.colMaterial"></th>
+                    <th class="num" data-i18n="shell.colOnHand"></th>
+                    <th data-i18n="shell.colState"></th>
+                  </tr>
+                </thead>
+                <tbody></tbody>
+              </table>
+            </section>
+          </div>
+        </div>
+        <aside id="detail" class="app-detail" hidden>
+          <div class="app-detail-bar">
+            <h2 data-i18n="shell.detail"></h2>
+            <button type="button" id="detail-close" data-i18n="shell.closeDetail"></button>
+          </div>
+          <dl id="detail-body"></dl>
+        </aside>
+      </div>
+    </div>
+    <script src="/assets/shell.js?v=1"></script>
+  </body>
+</html>

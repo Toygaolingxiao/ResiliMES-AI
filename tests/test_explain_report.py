@@ -187,11 +187,13 @@ def test_report_routes_read_a_bundle_and_leave_the_console(monkeypatch):
     # as well: without it a rewritten URL whose path merely contains
     # the target (e.g. `//assets/...` or a foreign origin) would pass.
     assert 'src="/assets/product/report/report.js?v=3"' in page.text
-    index = client.get("/")
+    index = client.get("/legacy")
     assert index.status_code == 200
     assert 'id="report-link"' in index.text
     assert 'href="/report"' in index.text
     assert 'id="panel-recover"' in index.text
+    home = client.get("/")
+    assert 'href="/report"' in home.text
 
 
 # --- Visible range validation on the report form (2026-11-21 UI audit,

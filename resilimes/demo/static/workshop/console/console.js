@@ -110,10 +110,19 @@ const $ = (id) => document.querySelector(id);
 document.addEventListener("DOMContentLoaded", init);
 
 async function init() {
-  COPY = await getJson("/assets/i18n.json?v=2");
+  COPY = await getJson("/assets/i18n.json?v=3");
   state.health = await getJson("/api/health");
   state.horizon = state.health.horizon;
-  if (state.health.fab === "smt2020" && window.Fab) state.tab = "fab-overview";
+  const requested = new URLSearchParams(location.search).get("tab");
+  const knownTabs = new Set([
+    "recover", "analyze", "verify", "cases", "ai",
+    "fab-overview", "fab-tools", "fab-flow", "fab-lots",
+    "fab-batches", "fab-events", "fab-kpis",
+  ]);
+  if (state.health.fab === "smt2020" && window.Fab && !knownTabs.has(requested)) {
+    state.tab = "fab-overview";
+  }
+  if (knownTabs.has(requested)) state.tab = requested;
   const payload = await getJson("/api/scenarios");
   state.scenarioItems = payload.scenarios;
   state.bay = payload.bay || [];

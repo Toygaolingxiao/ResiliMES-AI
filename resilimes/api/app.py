@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Any
 
 from fastapi import FastAPI, HTTPException
-from fastapi.responses import FileResponse, StreamingResponse
+from fastapi.responses import FileResponse, RedirectResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -311,7 +311,40 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
         @app.get("/")
         def index() -> FileResponse:
+            return FileResponse(_STATIC / "page.html")
+
+        @app.get("/legacy")
+        def legacy_page() -> FileResponse:
             return FileResponse(_STATIC / "index.html")
+
+        @app.get("/planning")
+        @app.get("/dispatch")
+        @app.get("/priority")
+        @app.get("/mdm")
+        def product_page() -> FileResponse:
+            return FileResponse(_STATIC / "page.html")
+
+        @app.get("/cases")
+        def cases_page() -> RedirectResponse:
+            return RedirectResponse(url="/legacy?tab=cases", status_code=307)
+
+        @app.get("/quality")
+        def quality_page() -> RedirectResponse:
+            return RedirectResponse(url="/legacy?tab=analyze", status_code=307)
+
+        @app.get("/verify")
+        def verify_page() -> RedirectResponse:
+            return RedirectResponse(url="/legacy?tab=verify", status_code=307)
+
+        @app.get("/ai")
+        def ai_page() -> RedirectResponse:
+            return RedirectResponse(url="/legacy?tab=ai", status_code=307)
+
+        @app.get("/workshop")
+        def workshop_page(tab: str = "overview") -> RedirectResponse:
+            allowed = {"overview", "tools", "flow", "lots", "batches", "events", "kpis"}
+            name = tab if tab in allowed else "overview"
+            return RedirectResponse(url=f"/legacy?tab=fab-{name}", status_code=307)
 
         @app.get("/report")
         def report_page() -> FileResponse:
