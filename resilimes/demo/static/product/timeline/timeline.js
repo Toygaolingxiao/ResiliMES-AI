@@ -101,8 +101,10 @@
       const c = copy();
       document.documentElement.lang = state.lang === "zh" ? "zh-Hans" : state.lang;
       document.title = c.title || "工程ガント";
-      text($(".tl-home"), c.back || "Back to the console");
-      text($(".tl-title"), c.title || "工程ガント");
+      const pageTitle = document.getElementById("page-title");
+      if (pageTitle) pageTitle.textContent = c.title || "工程ガント";
+      const pageLead = document.getElementById("page-lead");
+      if (pageLead) pageLead.textContent = c.lead || "";
       text($(".tl-lead"), c.lead || "");
       const table = (state.catalog && (state.catalog[state.lang] || state.catalog.ja)) || {};
       const peers = {
@@ -1007,21 +1009,7 @@
     root.className = "tl";
     root.tabIndex = 0;
     root.innerHTML = `
-      <header class="tl-top">
-        <nav class="tl-nav" aria-label="product">
-          <a class="tl-home" href="/">Back to the console</a>
-          <a href="/timeline" data-nav="timeline" aria-current="page"></a>
-          <a href="/report" data-nav="report"></a>
-          <a href="/import" data-nav="import"></a>
-          <h1 class="tl-title">工程ガント</h1>
-        </nav>
-        <div class="tl-langs" role="group">
-          <button type="button" data-lang="ja">日本語</button>
-          <button type="button" data-lang="zh">中文</button>
-          <button type="button" data-lang="en">English</button>
-        </div>
-      </header>
-      <p class="tl-lead"></p>
+      <p class="tl-lead" hidden></p>
       <div class="tl-toolbar">
         <div class="tl-group">
           <span class="tl-label tl-view-label"></span>

@@ -5,14 +5,9 @@
 @font-face { font-family: "IBM Plex Mono"; font-weight: 400; font-display: swap; src: url("/assets/fonts/IBMPlexMono-Regular-Latin1.woff2") format("woff2"); }
 
 :root {
-  /* Same chrome as the process Gantt (timeline.css), not the 840px paper page. */
-  --ink: #1e293b;
-  --muted: #64748b;
-  --line: #e2e8f0;
-  --paper: #ffffff;
-  --ground: #f8fafc;
-  --field-line: #cbd5e1;
-  --on-accent: #ffffff;
+  /* Chrome colours come from tokens.css. --paper is the card surface. */
+  --paper: var(--card);
+  --on-accent: var(--accent-ink);
   --recorded: var(--bg-info-subtle);
   --recorded-ink: var(--text-info);
   --attributed: var(--bg-warning-subtle);
@@ -52,8 +47,7 @@ button { cursor: pointer; }
 .product-nav a[data-nav]:hover { color: var(--ink); text-decoration: underline; }
 .product-nav a[aria-current="page"] { color: var(--ink); font-weight: 650; text-decoration: none; }
 .product-nav h1 { margin: 0 0 0 4px; font-size: 20px; font-weight: 650; letter-spacing: -0.01em; }
-.langs { display: flex; gap: 4px; flex: 0 0 auto; }
-.langs button, .pick button {
+.pick button {
   font: inherit;
   background: var(--paper);
   color: var(--ink);
@@ -61,7 +55,7 @@ button { cursor: pointer; }
   border-radius: 4px;
   padding: 4px 8px;
 }
-.langs button[aria-pressed="true"], .pick button[type="submit"] {
+.pick button[type="submit"] {
   background: var(--ink);
   color: var(--on-accent);
   border-color: var(--ink);
@@ -156,3 +150,13 @@ details { margin-top: 20px; }
 }
 .contents-table th { background: var(--ground); font-weight: 600; }
 .contents-table td { font-family: var(--mono); font-size: 12px; }
+body:has(.app) {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  display: block;
+  gap: 0;
+  background: var(--ground);
+  color: var(--ink);
+}
+.app-stage > .pick, .app-stage > .note, .app-stage > .field-error { margin-left: 16px; margin-right: 16px; }

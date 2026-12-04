@@ -8,7 +8,11 @@
     "/dispatch": "dispatch",
     "/priority": "priority",
     "/mdm": "mdm",
+    "/report": "report",
+    "/import": "import",
+    "/timeline": "timeline",
   };
+  const OWNED = new Set(["home", "planning", "dispatch", "priority", "mdm"]);
   const TITLES = {
     home: "shell.home",
     planning: "shell.p1",
@@ -86,10 +90,10 @@
     if (themeBtn) themeBtn.textContent = theme === "dark" ? text("themeDark") : text("themeLight");
     const panel = panelId();
     const title = document.getElementById("page-title");
-    if (title) title.textContent = text(TITLES[panel]);
+    if (title && OWNED.has(panel)) title.textContent = text(TITLES[panel]);
     const status = document.getElementById("page-status");
-    if (status) status.textContent = text(LEADS[panel]);
-    document.title = "ResiliMES — " + text(TITLES[panel]);
+    if (status && LEADS[panel] && OWNED.has(panel)) status.textContent = text(LEADS[panel]);
+    if (OWNED.has(panel)) document.title = "ResiliMES — " + text(TITLES[panel]);
     const path = location.pathname;
     document.querySelectorAll(".app-nav a").forEach((link) => {
       if (link.pathname === path) link.setAttribute("aria-current", "page");
@@ -273,6 +277,7 @@
         else document.documentElement.dataset.theme = "dark";
         store("resilimes.theme", dark ? "light" : "dark");
         themeBtn.textContent = dark ? text("themeLight") : text("themeDark");
+        if (window.ResiliTheme) window.ResiliTheme.invalidate();
       });
     }
     document.getElementById("detail-close").addEventListener("click", closeDetail);
@@ -303,7 +308,8 @@
     try {
       health = await getJson("/api/health");
     } catch (err) {
-      document.getElementById("page-status").textContent = text("shell.loadError");
+      const status = document.getElementById("page-status");
+      if (status) status.textContent = text("shell.loadError");
     }
     if (health) {
       const source = health.fab === "smt2020" ? text("shell.sourceSmt") : text("shell.sourceSample");
@@ -317,10 +323,12 @@
       paintDispatch();
       return;
     }
+    if (!OWNED.has(panel)) return;
     try {
       scenarios = await getJson("/api/scenarios");
     } catch (err) {
-      document.getElementById("page-status").textContent = text("shell.loadError");
+      const status = document.getElementById("page-status");
+      if (status) status.textContent = text("shell.loadError");
       return;
     }
     if (panel === "home") paintHome(scenarios.overview);

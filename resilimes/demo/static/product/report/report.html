@@ -4,41 +4,76 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>説明報告書</title>
+    <script>
+      try {
+        if (localStorage.getItem("resilimes.theme") === "dark") {
+          document.documentElement.dataset.theme = "dark";
+        }
+      } catch (e) {}
+    </script>
     <link rel="stylesheet" href="/assets/design/tokens.css?v=2" />
+    <link rel="stylesheet" href="/assets/styles.css" />
     <link rel="stylesheet" href="/assets/product/report/report.css?v=3" />
   </head>
   <body>
-    <header class="bar">
-      <nav class="product-nav" aria-label="product">
-        <a class="back" href="/">ResiliMES</a>
-        <a href="/timeline" data-nav="timeline"></a>
-        <a href="/report" data-nav="report" aria-current="page"></a>
-        <a href="/import" data-nav="import"></a>
-        <h1 id="title">説明報告書</h1>
-      </nav>
-      <div class="langs" role="group">
-        <button type="button" data-lang="ja">日本語</button>
-        <button type="button" data-lang="zh">中文</button>
-        <button type="button" data-lang="en">English</button>
+    <div class="app">
+      <header class="app-top">
+        <a class="app-brand" href="/">
+          <span class="mark" aria-hidden="true"><i></i><i></i><i></i></span>
+          <span>ResiliMES</span>
+        </a>
+        <p id="app-context" class="app-context"></p>
+        <div class="app-top-tools">
+          <div class="langs" role="group">
+            <button type="button" data-lang="ja">日本語</button>
+            <button type="button" data-lang="zh">中文</button>
+            <button type="button" data-lang="en">English</button>
+          </div>
+          <button type="button" id="theme" class="theme"></button>
+        </div>
+      </header>
+      <div class="app-frame">
+        <nav class="app-nav" aria-label="product">
+          <a href="/"><span data-i18n="shell.home"></span></a>
+          <a href="/planning"><span data-i18n="shell.p1"></span><span class="nav-code">P1</span></a>
+          <a href="/timeline"><span data-i18n="shell.p2"></span><span class="nav-code">P2</span></a>
+          <a href="/dispatch"><span data-i18n="shell.p3"></span><span class="nav-code">P3</span></a>
+          <a href="/priority"><span data-i18n="shell.p4"></span><span class="nav-code">P4</span></a>
+          <a href="/report" aria-current="page"><span data-i18n="shell.report"></span><span class="nav-code">P5</span></a>
+          <a class="nav-sub" href="/cases"><span data-i18n="shell.cases"></span></a>
+          <a class="nav-sub" href="/quality"><span data-i18n="shell.quality"></span></a>
+          <a class="nav-sub" href="/verify"><span data-i18n="shell.verify"></span></a>
+          <a class="nav-sub" href="/ai"><span data-i18n="shell.ai"></span></a>
+          <a href="/mdm"><span data-i18n="shell.mdm"></span></a>
+          <a href="/import"><span data-i18n="shell.import"></span></a>
+          <a href="/workshop" data-nav="workshop" hidden><span data-i18n="shell.workshop"></span></a>
+          <a href="/legacy"><span data-i18n="shell.legacy"></span></a>
+        </nav>
+        <div class="app-stage">
+          <header class="app-pagehead">
+            <h1 id="title">説明報告書</h1>
+            <p id="lead" class="app-status"></p>
+          </header>
+          <form id="pick" class="pick" novalidate>
+            <label><span id="seed-label"></span> <input id="seed" type="number" min="1" max="9" value="1" aria-describedby="seed-error"></label>
+            <label><span id="horizon-label"></span> <input id="horizon" type="number" min="0" max="168" value="48" aria-describedby="horizon-error"> <span id="horizon-unit"></span></label>
+            <label><span id="lot-label"></span> <select id="lot"></select></label>
+            <button id="show" type="submit"></button>
+            <button id="print" type="button"></button>
+          </form>
+          <p id="seed-error" class="field-error" role="alert" hidden></p>
+          <p id="horizon-error" class="field-error" role="alert" hidden></p>
+          <div class="app-content">
+            <article class="sheet">
+              <p id="note" class="note"></p>
+              <p id="status" class="status" role="status"></p>
+              <div id="report" hidden></div>
+            </article>
+          </div>
+        </div>
       </div>
-    </header>
-    <p id="lead" class="lead"></p>
-    <form id="pick" class="pick" novalidate>
-        <label><span id="seed-label"></span> <input id="seed" type="number" min="1" max="9" value="1" aria-describedby="seed-error"></label>
-        <label><span id="horizon-label"></span> <input id="horizon" type="number" min="0" max="168" value="48" aria-describedby="horizon-error"> <span id="horizon-unit"></span></label>
-        <label><span id="lot-label"></span>
-          <select id="lot"></select>
-        </label>
-        <button id="show" type="submit"></button>
-        <button id="print" type="button"></button>
-      </form>
-      <p id="seed-error" class="field-error" role="alert" hidden></p>
-      <p id="horizon-error" class="field-error" role="alert" hidden></p>
-    <article class="sheet">
-      <p id="note" class="note"></p>
-      <p id="status" class="status" role="status"></p>
-      <div id="report" hidden></div>
-    </article>
+    </div>
+    <script src="/assets/shell.js?v=1"></script>
     <script src="/assets/product/report/report.js?v=3"></script>
   </body>
 </html>
