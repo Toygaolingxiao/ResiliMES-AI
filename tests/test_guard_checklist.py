@@ -25,6 +25,12 @@ def test_guard_checklist_present() -> None:
     data = _load()
     assert data["tests"], "guard checklist tests must not be empty"
     assert data["doc_headings"], "guard checklist doc headings must not be empty"
+    # Candidate 18 / R9: entries must not silently shrink; adding a
+    # registered test requires raising the floor in the same PR.
+    assert len(data["tests"]) >= 30, f"guard checklist tests shrank to {len(data['tests'])}"
+    assert len(data["doc_headings"]) >= 7, (
+        f"guard checklist doc headings shrank to {len(data['doc_headings'])}"
+    )
 
     missing_tests: list[str] = []
     for entry in data["tests"]:

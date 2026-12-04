@@ -5,13 +5,18 @@ budgets themselves must stay at or below the frozen Wave 0 baseline in
 VIOLATION_BUDGET_BASELINE.json. Raising a budget therefore requires
 updating the baseline file in the same PR, so the raise is visible in
 the diff and must be reviewed; the tests cannot check the reason given
-for it.
+for it. Since candidate 18 the baseline file's bytes are additionally
+hash-pinned (BASELINE_SHA256 below): editing the baseline file without
+updating the pinned hash fails CI. The pin is drift detection, not a
+lock — a same-PR hash update, deletion of the hash test, or an edit to
+the test/loader code still relies on human review of the diff.
 """
 
 from __future__ import annotations
 
 from resilimes.config import ROOT
 from resilimes.design.violations import (
+    BASELINE_PATH,
     _iter_css,
     count_spacing_line,
     count_violations,
@@ -34,6 +39,77 @@ EXPECTED_METRICS = frozenset(
         "spacing_outside_legacy_ladder",
     }
 )
+
+# Candidate 18 / M5b — baseline drift detection (not a lock). The SHA-256
+# is over the raw bytes of VIOLATION_BUDGET_BASELINE.json as committed;
+# recompute it with `sha256sum docs/design/VIOLATION_BUDGET_BASELINE.json`
+# AFTER all edits to that file are final, and paste the full 64 hex digits
+# here. Changing the baseline file without updating this constant fails CI;
+# updating the constant in the same PR is the deliberate, reviewable act
+# for a legitimate re-baseline (record it in the baseline file's history
+# and state the reason in the PR body). The pin stops silent JSON-only
+# edits only: a same-PR constant update, deletion of the hash test, or an
+# edit to the test/loader code still passes CI and relies on human review.
+BASELINE_SHA256 = "6d5afb2efa41fcd057f923e80a7310bfb7c01702365a3cf8c7fb3af6e8c796bd"
+
+
+def test_baseline_file_matches_pinned_hash() -> None:
+    """Candidate 18 / M5b: the baseline file's bytes must match the pin.
+
+    Reads the raw bytes, independently of load_baseline() (a tampered
+    loader must not be able to feed the hash its own values).
+    """
+    import hashlib
+
+    actual = hashlib.sha256(BASELINE_PATH.read_bytes()).hexdigest()
+    assert actual == BASELINE_SHA256, (
+        "VIOLATION_BUDGET_BASELINE.json changed without updating "
+        "BASELINE_SHA256 in this file "
+        f"(actual {actual}); a baseline change is a deliberate, reviewable "
+        "act — update the pin in the same PR, record the change in the "
+        "baseline file's history, and state the reason in the PR body"
+    )
+
+
+def test_spacing_ladder_sets_are_pinned() -> None:
+    """Candidate 18 / 1g: the counter's ladders are literal frozen sets.
+
+    Widening any of these sets silently lowers counts (budgets only check
+    count <= budget), and no fixture pins every value — so the sets
+    themselves are pinned here. Like the baseline hash pin, this is
+    drift detection, not a lock: widening a set and updating this test
+    in the same PR still passes CI and relies on human review of the diff.
+    """
+    from resilimes.design.violations import (
+        _ALLOWED_FONT,
+        _ALLOWED_SPACE,
+        _BASELINE_BP,
+    )
+
+    assert {0, 4, 8, 12, 16} == _ALLOWED_SPACE, f"_ALLOWED_SPACE drifted: {_ALLOWED_SPACE}"
+    assert {12.0, 13.0, 14.0, 16.0, 28.0, 32.0} == _ALLOWED_FONT, (
+        f"_ALLOWED_FONT drifted: {_ALLOWED_FONT}"
+    )
+    assert {1500, 1440, 1320, 1279, 1023} == _BASELINE_BP, f"_BASELINE_BP drifted: {_BASELINE_BP}"
+
+
+def test_budget_and_baseline_paths_are_pinned() -> None:
+    """Candidate 18 / 1c-1d: the budget/baseline paths are pinned values.
+
+    Pointing a loader at another file (or at the budget file itself) would
+    make budget <= baseline trivially true; the paths must be exactly
+    these, and both files must be regular files (no symlinks).
+    """
+    from resilimes.design.violations import BUDGET_PATH
+
+    assert BUDGET_PATH == ROOT / "docs" / "design" / "VIOLATION_BUDGET.json", (
+        f"BUDGET_PATH drifted: {BUDGET_PATH}"
+    )
+    assert BASELINE_PATH == (ROOT / "docs" / "design" / "VIOLATION_BUDGET_BASELINE.json"), (
+        f"BASELINE_PATH drifted: {BASELINE_PATH}"
+    )
+    for path in (BUDGET_PATH, BASELINE_PATH):
+        assert path.is_file() and not path.is_symlink(), f"{path} must be a regular file"
 
 
 def test_style_violations_within_budget() -> None:
@@ -77,7 +153,8 @@ def test_budgets_do_not_exceed_baseline() -> None:
     }
     assert not raised, (
         "budgets raised above the frozen Wave 0 baseline "
-        "(update VIOLATION_BUDGET_BASELINE.json in the same PR and state "
+        "(update VIOLATION_BUDGET_BASELINE.json in the same PR, update the "
+        "BASELINE_SHA256 pin to the new file bytes, and state "
         f"the reason in the PR body): {raised}"
     )
 
@@ -128,9 +205,52 @@ def test_spacing_counter_counts_shorthand_and_ignores_border() -> None:
             "  margin: 0 -16px; padding: 10px 16px 10px; background: var(--card); border-bottom: 1px solid var(--line);",
             2,
         ),
+        # Candidate 18 / M6: newly covered property forms (off-ladder unless noted).
+        ("grid-gap: 10px;", 1),
+        ("grid-row-gap: 10px;", 1),
+        ("grid-column-gap: 10px;", 1),
+        ("border-spacing: 2px 6px;", 2),
+        ("padding-inline: 6px 14px;", 2),
+        ("padding-inline-start: 5px;", 1),
+        ("margin-block-end: 5px;", 1),
+        ("inset-inline: 2px 4px;", 1),
+        ("scroll-padding: 10px 18px;", 2),
+        ("scroll-margin: 6px;", 1),
+        ("scroll-padding-top: 3px;", 1),
+        ("scroll-margin-top: 3px;", 1),
+        ("scroll-padding-inline: 6px;", 1),
+        ("scroll-margin-block-end: 5px;", 1),
+        ("scroll-padding: 4px;", 0),  # on-ladder: proves nothing about the branch
+        ("margin-block: 16px;", 0),  # on-ladder: proves nothing about the branch
+        ("grid-gap: 8px;", 0),  # on-ladder: proves nothing about the branch
+        ("border-inline: 1px solid var(--line);", 0),  # border is not spacing
+        ("grid-template-columns: repeat(2, minmax(0, 1fr));", 0),  # template, not spacing
+        ("--padding-inline: 6px;", 0),  # custom property, not a declaration
+        ("background-clip: padding-box;", 0),  # "padding" without a colon after it
+        # Candidate 18 / 1g-iii: pre-existing row-gap/column-gap branches had no case.
+        ("row-gap: 10px;", 1),
+        ("column-gap: 10px;", 1),
+        # Candidate 18 / 1g-i: ladder-boundary values, off-ladder by behaviour.
+        ("padding: 1px;", 1),
+        ("margin: 24px;", 1),
+        # Side-suffix coverage for the new scroll branches (left/right/bottom).
+        ("scroll-padding-left: 11px;", 1),
+        ("scroll-margin-right: 7px;", 1),
+        ("scroll-padding-bottom: 9px;", 1),
+        # Logical-suffix coverage (inline-end / block-start / bare block).
+        ("margin-inline-end: 7px;", 1),
+        ("inset-block-start: 3px;", 1),
+        ("inset-block: 10px;", 1),
+        # PM re-review (contract): AM must-fix case missed in the first
+        # 31 — scroll-margin-inline had no exact-form case.
+        ("scroll-margin-inline: 6px;", 1),
+        # PM re-review (contract): AM must-fix anti-case missed in the
+        # first 31 — "inset" inside a box-shadow value is not an inset:
+        # declaration (no colon after the keyword).
+        ("box-shadow: inset 0 0 0 1px var(--line);", 0),
     ]
     # Pin the case list itself: emptying the cases would otherwise pass.
-    assert len(cases) >= 27, f"fixture cases were cut down to {len(cases)}"
+    assert len(cases) >= 60, f"fixture cases were cut down to {len(cases)}"
     for line, expected in cases:
         assert count_spacing_line(line) == expected, (
             f"{line!r}: expected {expected}, got {count_spacing_line(line)}"
@@ -143,11 +263,78 @@ def test_counted_css_file_set_is_exact() -> None:
     Dropping a file from _iter_css() would silently undercount while
     every line-level fixture still passed; this test fails if the
     counted file set changes without this test changing too.
+    Candidate 18: paths (not just basenames) are pinned, the counted
+    files must be regular files (no symlinks), and static/design/ must
+    hold exactly the three known files (the _skip_token_emit exclusion
+    would otherwise let a whole file escape all seven metrics).
+    Candidate 18 AM review: the inventory below is a full recursive
+    listing (files and directories, any suffix), not a *.css glob —
+    a subdirectory file (design/sub/evil.css) or a JS file
+    (design/evil.js) escaped the earlier glob-only assertion, and
+    a symlinked subdirectory escapes rglob descent but still shows
+    up as an entry in this listing. The content of the hand-written
+    theme-colors.js itself is NOT pinned here (see the manifest's
+    residual disclosures); only the file inventory is.
+    Candidate 18 PM review (H-2b): the name list alone does not stop
+    a same-name symlink swap — every entry must also be a regular
+    file, and design/ itself must be a real directory, not a symlink.
     """
-    names = sorted(p.name for p in _iter_css())
-    assert names == ["fab.css", "report.css", "styles.css", "timeline.css"], (
-        f"counted CSS file set drifted: {names}"
+    from resilimes.design.violations import STATIC
+
+    names = sorted(str(p.relative_to(STATIC)) for p in _iter_css())
+    assert names == [
+        "fab.css",
+        "product/report/report.css",
+        "product/timeline/timeline.css",
+        "styles.css",
+    ], f"counted CSS file set drifted: {names}"
+    for path in _iter_css():
+        assert path.is_file() and not path.is_symlink(), f"{path} must be a regular file"
+    design_dir = STATIC / "design"
+    assert design_dir.is_dir() and not design_dir.is_symlink(), (
+        "static/design/ must be a real directory"
     )
+    design_entries = sorted(p.relative_to(design_dir).as_posix() for p in design_dir.rglob("*"))
+    assert design_entries == ["theme-colors.js", "tokens.css", "tokens.js"], (
+        f"unexpected entries under static/design/: {design_entries}"
+    )
+    for entry in design_dir.rglob("*"):
+        assert entry.is_file() and not entry.is_symlink(), f"{entry} must be a regular file"
+
+
+def test_counted_js_file_set_is_exact() -> None:
+    """Candidate 18 PM review: _iter_js() was the unpinned twin of _iter_css().
+
+    No test referenced _iter_js at all, so dropping a JS file from the
+    enumeration (e.g. skipping console.js) would silently lower js_hex
+    below its budget while every other test still passed. This test is
+    the JS mirror of test_counted_css_file_set_is_exact: paths (not
+    just basenames) are pinned, and every file must be a regular file.
+    The unified shell added ``shell.js`` and ``product/boot.js``; both stay
+    in the counted set so dropping either would no longer lower js_hex quietly.
+    """
+    from resilimes.design.violations import STATIC, _iter_js
+
+    names = sorted(str(p.relative_to(STATIC)) for p in _iter_js())
+    assert names == [
+        "ai.js",
+        "motion.js",
+        "product/boot.js",
+        "product/cases/cases.js",
+        "product/evidence/evidence.js",
+        "product/explanation/explanation.js",
+        "product/import/import.js",
+        "product/quality/quality-report.js",
+        "product/quality/quality.js",
+        "product/replay/replay.js",
+        "product/report/report.js",
+        "product/timeline/timeline.js",
+        "shell.js",
+        "workshop/console/console.js",
+        "workshop/overview/overview.js",
+    ], f"counted JS file set drifted: {names}"
+    for path in _iter_js():
+        assert path.is_file() and not path.is_symlink(), f"{path} must be a regular file"
 
 
 def test_text_warning_contrast_clears_aa() -> None:

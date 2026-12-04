@@ -1,7 +1,7 @@
 {
   "$schema_note": "Wave 0 guard-list ratchet for #121 / #119. CI fails if a listed test node or doc heading disappears without this file also changing in the same PR. Additive only: removing an entry requires an explicit #121 note.",
   "version": 1,
-  "updated": "2026-12-02",
+  "updated": "2026-12-03",
   "issue": 121,
   "wave": 0,
   "tests": [
@@ -144,6 +144,12 @@
       "why": "11(c) — counted CSS file set; dropping a file would silently undercount while line-level fixtures still pass (G2/G4 wiring)"
     },
     {
+      "id": "style-counted-js-file-set",
+      "file": "tests/test_style_budget.py",
+      "node": "test_counted_js_file_set_is_exact",
+      "why": "Candidate 18 PM review — counted JS file set; _iter_js had zero test coverage, dropping a JS file would silently lower js_hex (R4)"
+    },
+    {
       "id": "capture-baseline-lib",
       "file": "tests/test_capture_baseline.py",
       "node": "test_capture_baseline_lib_parity",
@@ -166,6 +172,24 @@
       "file": "tests/test_guard_checklist.py",
       "node": "test_screenshot_matrix_covers_wave0_scope",
       "why": "Wave 0 — matrix covers 4 pages x 3 langs x 2 themes x 2 widths (49 shots); ready selectors are pinned empty-start elements"
+    },
+    {
+      "id": "style-baseline-hash-pin",
+      "file": "tests/test_style_budget.py",
+      "node": "test_baseline_file_matches_pinned_hash",
+      "why": "Candidate 18 / M5b drift detection — baseline file bytes hash-pinned; a silent JSON-only edit fails, a same-PR hash update still relies on review"
+    },
+    {
+      "id": "style-ladder-sets-pinned",
+      "file": "tests/test_style_budget.py",
+      "node": "test_spacing_ladder_sets_are_pinned",
+      "why": "Candidate 18 / 1g — _ALLOWED_SPACE/_ALLOWED_FONT/_BASELINE_BP literal sets pinned; widening a ladder must fail"
+    },
+    {
+      "id": "style-budget-paths-pinned",
+      "file": "tests/test_style_budget.py",
+      "node": "test_budget_and_baseline_paths_are_pinned",
+      "why": "Candidate 18 / 1c-1d — BUDGET_PATH/BASELINE_PATH values pinned; budget, baseline and counted CSS files must be regular files"
     }
   ],
   "doc_headings": [
