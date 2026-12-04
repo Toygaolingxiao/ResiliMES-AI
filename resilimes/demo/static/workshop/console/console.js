@@ -222,12 +222,37 @@ function paint() {
   document.documentElement.lang = state.lang === "zh" ? "zh-Hans" : state.lang === "ja" ? "ja" : "en";
   $("#tagline").textContent = taglineFor(copy);
   $("#version").textContent = state.health && state.health.version ? state.health.version : "";
+  document.querySelectorAll("[data-i18n]").forEach((node) => {
+    const parts = (node.getAttribute("data-i18n") || "").split(".");
+    let value = copy;
+    for (const part of parts) value = value && value[part];
+    if (typeof value === "string") node.textContent = value;
+  });
+  const navHere = {
+    cases: "/cases",
+    analyze: "/quality",
+    verify: "/verify",
+    ai: "/ai",
+  }[state.tab] || (String(state.tab).startsWith("fab-") ? "/workshop" : "/legacy");
+  document.querySelectorAll(".app-nav a").forEach((link) => {
+    if (link.pathname === navHere) link.setAttribute("aria-current", "page");
+    else link.removeAttribute("aria-current");
+  });
+  document.querySelectorAll("[data-nav='workshop']").forEach((node) => {
+    node.hidden = !(state.health && state.health.fab === "smt2020");
+  });
   const reportLink = $("#report-link");
-  if (reportLink) reportLink.textContent = (copy.report && copy.report.link) || "";
+  if (reportLink && !reportLink.querySelector("[data-i18n]")) {
+    reportLink.textContent = (copy.report && copy.report.link) || "";
+  }
   const importLink = $("#import-link");
-  if (importLink) importLink.textContent = (copy.import && copy.import.link) || "";
+  if (importLink && !importLink.querySelector("[data-i18n]")) {
+    importLink.textContent = (copy.import && copy.import.link) || "";
+  }
   const timelineLink = $("#timeline-link");
-  if (timelineLink) timelineLink.textContent = (copy.timeline && copy.timeline.link) || "";
+  if (timelineLink && !timelineLink.querySelector("[data-i18n]")) {
+    timelineLink.textContent = (copy.timeline && copy.timeline.link) || "";
+  }
   $("#note").textContent = copy.versionNote;
   $("#lang-label").textContent = copy.lang;
   $("#disruption-label").textContent = copy.disruption;

@@ -3,25 +3,12 @@
    Bar colors are that chart's flag palette. Chrome is not the console theme. */
 
 :root {
-  --ink: #1e293b;
-  --muted: #64748b;
-  --line: #e2e8f0;
-  --paper: #ffffff;
-  --ground: #f8fafc;
-  --plot: #fafafa;
-  --gold: #ffd700;
-  --green: #82c213;
-  --pink: #ff69b4;
-  --orange: #ffa400;
-  --violet: #8080c0;
-  --blue: #5b8def;
-  --pm: #808080;
-  --down: #6b6258;
-  --late: #9c2b1a;
-  --now: #c2410c;
+  /* Chrome follows tokens.css. Bar fills are chart tokens, read in timeline.js. */
+  --paper: var(--card);
+  --plot: var(--ground);
+  --sans: var(--font);
   --label: 196px;
   --axis: 46px;
-  --sans: "Avenir Next", "Segoe UI", "Hiragino Sans", "Noto Sans CJK JP", "Noto Sans CJK SC", "PingFang SC", sans-serif;
 }
 
 * { box-sizing: border-box; }
@@ -36,11 +23,20 @@ body {
 button, input, select { font: inherit; color: inherit; }
 button { cursor: pointer; }
 .tl {
-  min-height: 100%;
+  min-height: 0;
+  flex: 1 1 auto;
   display: flex;
   flex-direction: column;
-  padding: 12px 16px 16px;
+  padding: 0 16px 16px;
   gap: 8px;
+}
+body:has(.app) {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  background: var(--ground);
+  color: var(--ink);
+  font-family: var(--font);
 }
 .tl-top {
   display: flex;

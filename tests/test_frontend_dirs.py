@@ -74,8 +74,13 @@ def test_pages_are_split_and_the_console_route_still_works() -> None:
     assert client.get("/timeline").status_code == 200
 
 
-def test_product_pages_share_console_back_and_peer_links() -> None:
-    """Charter workline 5: back means the console everywhere; peers link each other."""
+def test_product_pages_share_the_shell_nav() -> None:
+    """Peers share one nav. The console is /legacy, not a per-page back link.
+
+    The old contract was a ``.back`` link to ``/`` plus three peer anchors.
+    The landing page is now the product home, so every product page carries
+    the same shell nav (home, timeline, report, import, legacy).
+    """
     i18n = json.loads((STATIC / "i18n.json").read_text(encoding="utf-8"))
     for lang in ("en", "zh", "ja"):
         report_back = i18n[lang]["report"]["back"]
@@ -85,30 +90,15 @@ def test_product_pages_share_console_back_and_peer_links() -> None:
     client = TestClient(
         create_app(Settings(mode="mock", fab="sample", horizon=HORIZON, scout_signing_secret="x"))
     )
-    index = client.get("/")
-    assert 'href="/timeline"' in index.text
-    assert 'href="/report"' in index.text
-    assert 'href="/import"' in index.text
-    assert 'href="/legacy"' in index.text
-    for path in ("/report", "/import"):
+    for path in ("/", "/report", "/import", "/timeline", "/legacy"):
         page = client.get(path)
         assert page.status_code == 200
+        assert 'class="app"' in page.text
         assert 'href="/"' in page.text
         assert 'href="/timeline"' in page.text
         assert 'href="/report"' in page.text
         assert 'href="/import"' in page.text
-        assert 'data-nav="timeline"' in page.text
-        assert 'data-nav="report"' in page.text
-        assert 'data-nav="import"' in page.text
-        assert 'class="back"' in page.text
-    # Timeline chrome is built in JS (empty HTML host).
-    timeline_js = client.get("/assets/product/timeline/timeline.js").text
-    assert 'href="/"' in timeline_js
-    assert 'href="/timeline"' in timeline_js
-    assert 'href="/report"' in timeline_js
-    assert 'href="/import"' in timeline_js
-    assert 'class="tl-home"' in timeline_js
-    assert 'data-nav="timeline"' in timeline_js
+        assert 'href="/legacy"' in page.text
 
 
 def test_report_css_link_is_versioned_on_both_pages() -> None:
