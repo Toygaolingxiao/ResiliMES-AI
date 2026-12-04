@@ -20,7 +20,7 @@ def test_home_is_the_product_page_and_the_console_moved() -> None:
     client = _client()
     home = client.get("/")
     assert home.status_code == 200
-    assert 'src="/assets/shell.js?v=2"' in home.text
+    assert 'src="/assets/shell.js?v=3"' in home.text
     assert 'href="/planning"' in home.text
     assert 'href="/dispatch"' in home.text
     assert 'href="/priority"' in home.text
