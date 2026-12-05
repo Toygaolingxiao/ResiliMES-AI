@@ -134,8 +134,8 @@ def test_i18n_json_fetch_is_versioned_everywhere() -> None:
     (back copy now reads "Back to the console") without versioning any of
     them, so a returning user can get new JS with stale strings. Same
     defect class as report.css in this increment, fixed in the same pass.
-    Version rule (per-asset counter): v=4 follows the verify and AI page
-    blurbs. v=3 was the shell strings.
+    Version rule (per-asset counter): v=8 is the verify blurb, which now
+    says to run on this page. v=7 added the run-bar strings.
     """
     for script in (
         "product/import/import.js",
@@ -146,12 +146,12 @@ def test_i18n_json_fetch_is_versioned_everywhere() -> None:
         "shell.js",
     ):
         text = (STATIC / script).read_text(encoding="utf-8")
-        assert '/assets/i18n.json?v=6"' in text
+        assert '/assets/i18n.json?v=8"' in text
         assert '"/assets/i18n.json"' not in text
     client = TestClient(
         create_app(Settings(mode="mock", fab="sample", horizon=HORIZON, scout_signing_secret="x"))
     )
-    served = client.get("/assets/i18n.json?v=6")
+    served = client.get("/assets/i18n.json?v=8")
     assert served.status_code == 200
     assert "Back to the console" in served.text
 

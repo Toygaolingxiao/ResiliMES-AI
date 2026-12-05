@@ -326,6 +326,7 @@ def test_counted_js_file_set_is_exact() -> None:
         "product/import/import.js",
         "product/quality/quality-report.js",
         "product/quality/quality.js",
+        "product/quality/runs.js",
         "product/replay/replay.js",
         "product/report/report.js",
         "product/timeline/timeline.js",

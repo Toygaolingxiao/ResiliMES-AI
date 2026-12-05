@@ -528,7 +528,7 @@
   }
 
   async function init() {
-    const response = await fetch("/assets/i18n.json?v=6");
+    const response = await fetch("/assets/i18n.json?v=8");
     state.catalog = await response.json();
     paintChrome();
     $("form").addEventListener("submit", submit);

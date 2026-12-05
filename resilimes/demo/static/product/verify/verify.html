@@ -57,6 +57,12 @@
             <p id="page-status" class="app-status" data-i18n="shell.verifyBlurb"></p>
           </header>
 
+          <form id="run-bar" class="pick">
+            <label><span data-i18n="runScenario"></span> <select id="run-scenario"></select></label>
+            <button id="run-go" type="submit" class="run" data-i18n="runGo"></button>
+            <label><span data-i18n="runSaved"></span> <select id="run-saved"></select></label>
+          </form>
+          <p id="run-status" class="app-status" role="status"></p>
           <div class="app-content tpl-list">
             <div id="panel-verify" class="panel scroll"></div>
           </div>
@@ -71,9 +77,10 @@
       </div>
     </div>
     <div id="tip" class="tip" hidden></div>
-    <script src="/assets/shell.js?v=3"></script>
-    <script src="/assets/product/boot.js?v=1"></script>
+    <script src="/assets/shell.js?v=4"></script>
+    <script src="/assets/product/boot.js?v=2"></script>
     <script src="/assets/product/quality/quality.js"></script>
-    <script>ResiliBoot.ready.then(() => paintVerify());</script>
+    <script src="/assets/product/quality/runs.js?v=2"></script>
+    <script>ResiliBoot.ready.then(() => mountScheduleRuns(paintVerify));</script>
   </body>
 </html>

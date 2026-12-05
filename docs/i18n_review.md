@@ -1128,7 +1128,7 @@ Times in critic messages are the shift clock (the scenario horizon plus the minu
 | `shell.states.ok` | In stock | 充足 | 充足 |
 | `shell.states.short` | Short | 短缺 | 不足 |
 | `shell.states.maintenance` | Maintenance | 维护 | 保全 |
-| `shell.verifyBlurb` | Constraint results after a reschedule. Run one from the demo. | 重排之后的约束结果。在演示里跑一次。 | 再スケジュール後の制約結果です。デモで一度実行します。 |
+| `shell.verifyBlurb` | Constraint results after a reschedule. Run one on this page. | 重排之后的约束结果。在这一页运行。 | 再スケジュール後の制約結果です。このページで実行します。 |
 | `shell.aiBlurb` | Shift handover, notes, and checked answers. | 交接班、记录，以及核对过的回答。 | 引き継ぎ、記録、照合済みの回答です。 |
 | `shell.loading` | Loading. | 读取中。 | 読み込み中。 |
 | `shell.releaseHorizon` | Horizon (h) | 范围（小时） | 対象時間（時間） |
@@ -1149,6 +1149,15 @@ Times in critic messages are the shift clock (the scenario horizon plus the minu
 | `shell.mdmRevert` | Revert | 恢复 | 戻す |
 | `shell.mdmWhen` | When | 时间 | いつ |
 | `shell.mdmWho` | Who | 谁 | 誰 |
+| `runScenario` | Scenario | 场景 | シナリオ |
+| `runGo` | Reschedule | 重排 | 再スケジュール |
+| `runSaved` | Saved run | 已保存 | 保存済み |
+| `runWorking` | Rescheduling. | 正在重排。 | 再スケジュール中。 |
+| `runFailed` | The reschedule failed. | 重排失败。 | 再スケジュールに失敗しました。 |
+| `runEmpty` | No saved run yet. Start one on this page. | 还没有保存的运行。可以在这一页开始。 | 保存された実行はまだありません。このページで実行できます。 |
+| `runReady` | Showing a saved reschedule. | 正在显示已保存的重排。 | 保存された再スケジュールを表示しています。 |
+| `runEmptyOption` | None | 无 | なし |
+| `runLoading` | Loading. | 读取中。 | 読み込み中。 |
 ## AI shift lead study progress (new, needs zh/ja review)
 
 The `shiftLead.*` keys label the study progress card in the console rail
