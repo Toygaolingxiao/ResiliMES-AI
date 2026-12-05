@@ -66,7 +66,9 @@ def diff_rows(previous: list[dict[str, Any]], new: list[dict[str, Any]]) -> list
 
 
 def build_recompute(fab: Any, *, horizon_h: float, pull_h: float) -> dict[str, Any]:
-    previous = rows_from_releases(dataset_releases(fab, until=horizon_h * 3600.0), horizon_h=horizon_h)
+    previous = rows_from_releases(
+        dataset_releases(fab, until=horizon_h * 3600.0), horizon_h=horizon_h
+    )
     new = pull_rows(previous, pull_h)
     changed = diff_rows(previous, new)
     return {
@@ -82,7 +84,12 @@ def build_recompute(fab: Any, *, horizon_h: float, pull_h: float) -> dict[str, A
 def record_run(folder: Path, body: dict[str, Any], *, actor: str) -> dict[str, Any]:
     folder.mkdir(parents=True, exist_ok=True)
     stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%S%fZ")
-    record = {"id": stamp, "at": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"), "actor": actor, **body}
+    record = {
+        "id": stamp,
+        "at": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "actor": actor,
+        **body,
+    }
     path = folder / f"{stamp}.json"
     path.write_text(json.dumps(record, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     return record

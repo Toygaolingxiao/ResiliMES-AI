@@ -49,7 +49,9 @@ def test_horizon_drops_later_releases() -> None:
 
 
 def test_record_round_trip(tmp_path: Path) -> None:
-    saved = record_run(tmp_path, {"horizon_h": 24, "pull_h": 0, "changed_total": 0, "changed": []}, actor="planner")
+    saved = record_run(
+        tmp_path, {"horizon_h": 24, "pull_h": 0, "changed_total": 0, "changed": []}, actor="planner"
+    )
     assert list_runs(tmp_path)[0]["id"] == saved["id"]
     assert read_run(tmp_path, saved["id"])["actor"] == "planner"
     assert read_run(tmp_path, "../secrets") is None
@@ -81,7 +83,9 @@ def test_sample_fab_refuses_and_smt_records(monkeypatch, tmp_path: Path) -> None
     sample = TestClient(
         create_app(Settings(mode="mock", fab="sample", horizon=HORIZON, scout_signing_secret="x"))
     )
-    refused = sample.post("/api/planning/recompute", json={"horizon_h": 24, "pull_h": 2, "actor": "planner"})
+    refused = sample.post(
+        "/api/planning/recompute", json={"horizon_h": 24, "pull_h": 2, "actor": "planner"}
+    )
     assert refused.status_code == 404
 
     def fake(fab, *, until, after=0.0):
@@ -92,7 +96,9 @@ def test_sample_fab_refuses_and_smt_records(monkeypatch, tmp_path: Path) -> None
     smt = TestClient(
         create_app(Settings(mode="mock", fab="smt2020", horizon=HORIZON, scout_signing_secret="x"))
     )
-    recorded = smt.post("/api/planning/recompute", json={"horizon_h": 24, "pull_h": 2, "actor": "planner"})
+    recorded = smt.post(
+        "/api/planning/recompute", json={"horizon_h": 24, "pull_h": 2, "actor": "planner"}
+    )
     assert recorded.status_code == 200
     body = recorded.json()
     assert body["changed_total"] == 1
