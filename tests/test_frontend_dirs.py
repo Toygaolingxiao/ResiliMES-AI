@@ -146,12 +146,12 @@ def test_i18n_json_fetch_is_versioned_everywhere() -> None:
         "shell.js",
     ):
         text = (STATIC / script).read_text(encoding="utf-8")
-        assert '/assets/i18n.json?v=4"' in text
+        assert '/assets/i18n.json?v=5"' in text
         assert '"/assets/i18n.json"' not in text
     client = TestClient(
         create_app(Settings(mode="mock", fab="sample", horizon=HORIZON, scout_signing_secret="x"))
     )
-    served = client.get("/assets/i18n.json?v=4")
+    served = client.get("/assets/i18n.json?v=5")
     assert served.status_code == 200
     assert "Back to the console" in served.text
 

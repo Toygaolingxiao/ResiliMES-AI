@@ -989,7 +989,7 @@
       const product = host.querySelector("[data-view='product']");
       if (product) product.checked = true;
     }
-    fetch("/assets/i18n.json?v=4").then((response) => response.json()).then((catalog) => {
+    fetch("/assets/i18n.json?v=5").then((response) => response.json()).then((catalog) => {
       state.catalog = catalog;
       paint();
       load();

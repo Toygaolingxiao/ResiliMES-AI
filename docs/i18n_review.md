@@ -1130,6 +1130,15 @@ Times in critic messages are the shift clock (the scenario horizon plus the minu
 | `shell.states.maintenance` | Maintenance | 维护 | 保全 |
 | `shell.verifyBlurb` | Constraint results after a reschedule. Run one from the demo. | 重排之后的约束结果。在演示里跑一次。 | 再スケジュール後の制約結果です。デモで一度実行します。 |
 | `shell.aiBlurb` | Shift handover, notes, and checked answers. | 交接班、记录，以及核对过的回答。 | 引き継ぎ、記録、照合済みの回答です。 |
+| `shell.loading` | Loading. | 读取中。 | 読み込み中。 |
+| `shell.releaseHorizon` | Horizon (h) | 范围（小时） | 対象時間（時間） |
+| `shell.releasePull` | Pull earlier (h) | 提前（小时） | 前倒し（時間） |
+| `shell.releaseRun` | Recompute releases | 重算投片 | 投入を再計算 |
+| `shell.releaseEmpty` | No release time changed. | 投片时间没有变化。 | 投入時刻は変わりません。 |
+| `shell.releaseNeed` | Release recompute runs on the SMT2020 fab only. | 投片重算只在 SMT2020 上运行。 | 投入の再計算は SMT2020 の実行だけで行えます。 |
+| `shell.releaseChanged` | Showing {shown} of {n} lots whose release moved. | 投片时间有变化的 {n} 个批次中，显示 {shown} 个。 | 投入時刻が変わった {n} 件中 {shown} 件を表示。 |
+| `shell.colBefore` | Previous | 以前 | 以前 |
+| `shell.colAfter` | New | 这次 | 今回 |
 ## AI shift lead study progress (new, needs zh/ja review)
 
 The `shiftLead.*` keys label the study progress card in the console rail

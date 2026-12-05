@@ -285,6 +285,13 @@
         if (window.ResiliTheme) window.ResiliTheme.invalidate();
       });
     }
+    const releaseForm = document.getElementById("release-form");
+    if (releaseForm) {
+      releaseForm.addEventListener("submit", (event) => {
+        event.preventDefault();
+        submitRelease();
+      });
+    }
     const closer = document.getElementById("detail-close");
     if (closer) closer.addEventListener("click", closeDetail);
     document.addEventListener("keydown", (event) => {
@@ -307,6 +314,52 @@
       if (row.classList.contains("is-selected")) closeDetail();
       else openDetail(row);
     });
+  }
+
+  function paintRelease(record) {
+    const status = document.getElementById("release-status");
+    const table = document.getElementById("release-diff");
+    if (!status || !table) return;
+    const shown = record.shown ?? (record.changed || []).length;
+    const total = record.changed_total ?? shown;
+    status.textContent = total
+      ? text("shell.releaseChanged").replace("{shown}", String(shown)).replace("{n}", String(total))
+      : text("shell.releaseEmpty");
+    fill(table, (record.changed || []).map((row) => [row.lot_id, row.previous_h, row.next_h]));
+    table.hidden = !total;
+  }
+
+  async function submitRelease() {
+    const status = document.getElementById("release-status");
+    const horizon = document.getElementById("release-horizon");
+    const pull = document.getElementById("release-pull");
+    const button = document.getElementById("release-run");
+    if (button) button.disabled = true;
+    if (status) status.textContent = text("shell.loading");
+    try {
+      const response = await fetch("/api/planning/recompute", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          horizon_h: Number(horizon && horizon.value),
+          pull_h: Number(pull && pull.value),
+          actor: "planner",
+        }),
+      });
+      if (response.status === 404) {
+        if (status) status.textContent = text("shell.releaseNeed");
+        return;
+      }
+      if (!response.ok) {
+        if (status) status.textContent = text("shell.loadError");
+        return;
+      }
+      paintRelease(await response.json());
+    } catch (err) {
+      if (status) status.textContent = text("shell.loadError");
+    } finally {
+      if (button) button.disabled = false;
+    }
   }
 
   function setBusy(on) {
@@ -360,7 +413,7 @@
     const saved = stored("resilimes.lang");
     lang = saved === "zh" || saved === "en" || saved === "ja" ? saved : "ja";
     try {
-      const catalog = await getJson("/assets/i18n.json?v=4");
+      const catalog = await getJson("/assets/i18n.json?v=5");
       copy = catalog[lang] || catalog.ja || {};
     } catch (err) {
       copy = {};
