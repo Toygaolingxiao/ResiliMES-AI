@@ -20,7 +20,7 @@ def test_home_is_the_product_page_and_the_console_moved() -> None:
     client = _client()
     home = client.get("/")
     assert home.status_code == 200
-    assert 'src="/assets/shell.js?v=3"' in home.text
+    assert 'src="/assets/shell.js?v=4"' in home.text
     assert 'href="/planning"' in home.text
     assert 'href="/dispatch"' in home.text
     assert 'href="/priority"' in home.text
@@ -51,7 +51,7 @@ def test_console_views_are_standalone_pages() -> None:
         assert "panel-recover" not in page.text
         assert 'class="app"' in page.text
         assert marker in page.text
-        assert "/assets/product/boot.js?v=1" in page.text
+        assert "/assets/product/boot.js?v=2" in page.text
     workshop = client.get("/workshop?tab=tools")
     assert 'data-fab="tools"' in workshop.text
     assert 'id="panel-cases"' in client.get("/legacy").text

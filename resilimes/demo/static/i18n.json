@@ -1262,7 +1262,7 @@
         "short": "Short",
         "maintenance": "Maintenance"
       },
-      "verifyBlurb": "Constraint results after a reschedule. Run one from the demo.",
+      "verifyBlurb": "Constraint results after a reschedule. Run one on this page.",
       "aiBlurb": "Shift handover, notes, and checked answers.",
       "loading": "Loading.",
       "releaseHorizon": "Horizon (h)",
@@ -1283,7 +1283,16 @@
       "mdmRevert": "Revert",
       "mdmWhen": "When",
       "mdmWho": "Who"
-    }
+    },
+    "runScenario": "Scenario",
+    "runGo": "Reschedule",
+    "runSaved": "Saved run",
+    "runWorking": "Rescheduling.",
+    "runFailed": "The reschedule failed.",
+    "runEmpty": "No saved run yet. Start one on this page.",
+    "runReady": "Showing a saved reschedule.",
+    "runEmptyOption": "None",
+    "runLoading": "Loading."
   },
   "zh": {
     "taglineIdle": "本班",
@@ -2548,7 +2557,7 @@
         "short": "短缺",
         "maintenance": "维护"
       },
-      "verifyBlurb": "重排之后的约束结果。在演示里跑一次。",
+      "verifyBlurb": "重排之后的约束结果。在这一页运行。",
       "aiBlurb": "交接班、记录，以及核对过的回答。",
       "loading": "读取中。",
       "releaseHorizon": "范围（小时）",
@@ -2569,7 +2578,16 @@
       "mdmRevert": "恢复",
       "mdmWhen": "时间",
       "mdmWho": "谁"
-    }
+    },
+    "runScenario": "场景",
+    "runGo": "重排",
+    "runSaved": "已保存",
+    "runWorking": "正在重排。",
+    "runFailed": "重排失败。",
+    "runEmpty": "还没有保存的运行。可以在这一页开始。",
+    "runReady": "正在显示已保存的重排。",
+    "runEmptyOption": "无",
+    "runLoading": "读取中。"
   },
   "ja": {
     "taglineIdle": "当直",
@@ -3834,7 +3852,7 @@
         "short": "不足",
         "maintenance": "保全"
       },
-      "verifyBlurb": "再スケジュール後の制約結果です。デモで一度実行します。",
+      "verifyBlurb": "再スケジュール後の制約結果です。このページで実行します。",
       "aiBlurb": "引き継ぎ、記録、照合済みの回答です。",
       "loading": "読み込み中。",
       "releaseHorizon": "対象時間（時間）",
@@ -3855,6 +3873,15 @@
       "mdmRevert": "戻す",
       "mdmWhen": "いつ",
       "mdmWho": "誰"
-    }
+    },
+    "runScenario": "シナリオ",
+    "runGo": "再スケジュール",
+    "runSaved": "保存済み",
+    "runWorking": "再スケジュール中。",
+    "runFailed": "再スケジュールに失敗しました。",
+    "runEmpty": "保存された実行はまだありません。このページで実行できます。",
+    "runReady": "保存された再スケジュールを表示しています。",
+    "runEmptyOption": "なし",
+    "runLoading": "読み込み中。"
   }
 }

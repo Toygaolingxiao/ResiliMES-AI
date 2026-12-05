@@ -42,6 +42,12 @@ from resilimes.domain.scenarios import list_scenarios
 from resilimes.engines.contracts import ContractError
 from resilimes.llm.nightshift import probe_nightshift
 from resilimes.logging_config import configure_logging
+from resilimes.schedule_store import (
+    list_schedule_runs,
+    read_schedule_run,
+    record_schedule_run,
+    schedule_run_dir,
+)
 from resilimes.smt.freeze import list_tick_logs, read_tick_log, tick_log_dir
 from resilimes.smt.progress import read_progress
 from resilimes.smt.scenarios import SCENARIOS as SMT_SCENARIOS
@@ -208,6 +214,37 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         except ContractError as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
         return report.model_dump()
+
+    @app.get("/api/schedule-runs")
+    def schedule_runs() -> dict[str, object]:
+        return {"runs": list_schedule_runs(schedule_run_dir())}
+
+    @app.get("/api/schedule-runs/latest")
+    def schedule_run_latest() -> dict[str, object]:
+        runs = list_schedule_runs(schedule_run_dir())
+        if not runs:
+            raise HTTPException(status_code=404, detail="No stored reschedule.")
+        record = read_schedule_run(schedule_run_dir(), str(runs[0]["id"]))
+        if record is None:
+            raise HTTPException(status_code=404, detail="No stored reschedule.")
+        return record
+
+    @app.get("/api/schedule-runs/{run_id}")
+    def schedule_run_one(run_id: str) -> dict[str, object]:
+        record = read_schedule_run(schedule_run_dir(), run_id)
+        if record is None:
+            raise HTTPException(status_code=404, detail="Unknown reschedule.")
+        return record
+
+    @app.post("/api/schedule-runs")
+    def schedule_run_create(body: RecoverBody) -> dict[str, object]:
+        report = recover(body)
+        return record_schedule_run(
+            schedule_run_dir(),
+            report,
+            actor=body.actor_id,
+            scenario=body.scenario or "",
+        )
 
     @app.post("/api/recover/stream")
     def recover_stream(body: RecoverBody) -> StreamingResponse:
