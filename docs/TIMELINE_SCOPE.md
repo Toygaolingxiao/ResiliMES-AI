@@ -327,6 +327,34 @@ other evicted book is rebuilt on its next request: same content, same
 key, just slow. The cap bounds memory only; it changes no payload, no
 stat, and no scope field.
 
+## Bar fills
+
+The nine bar colours are the state encoding of the Gantt: one chart
+token per state (`docs/design/tokens.json`, `chart.light` /
+`chart.dark`, `gantt-<state>`). The canvas bars and the legend
+swatches both take their colour from `barFill(state)` in
+`resilimes/demo/static/product/timeline/timeline.js`, which resolves
+through the theme layer (`window.ResiliTheme.chart`) and falls back to
+`FILL_FALLBACK` — the light-theme values — when the theme layer is
+absent or returns nothing. An unknown state falls back to the light
+scheduled fill (`FILL_FALLBACK.scheduled`), in either theme: there is
+no dark fallback table. The runtime behaviour is pinned by node parity tests
+(`tests/test_timeline.py`, `test_timeline_bar_fill_matches_chart_tokens`
+and `test_timeline_bar_fill_falls_back_to_light_without_theme`): the
+nine fills equal the token values per theme, are mutually distinct per
+theme, and the fallbacks hold. On the real page, `ResiliTheme.chart()`
+reads the CSS variable first and only then the generated CHART table,
+so the equality above rests on the tokens.css / tokens.js generator
+byte pins; the driver stub models the CHART-table path only. The dark
+values carry an extra absolute anchor: the nine dark fills are
+hardcoded in the test (`DARK_FILLS`), so a wrong dark value in
+tokens.json plus a regen cannot pass unnoticed; the light side's
+equivalent anchor is `FILL_FALLBACK` itself. The literal tables are
+pinned separately (`test_timeline_fill_fallback_matches_tokens`,
+`test_chart_gantt_keeps_nine_distinct_fills`); a literal-only pin
+would not catch a `barFill` that collapsed two states at runtime
+(the #132 shape), which is why the behaviour test exists.
+
 ## Acceptance (given/when/then)
 
 1. Given a window with 4 lots and `lots=1`, when the payload is built,
@@ -373,3 +401,14 @@ stat, and no scope field.
     lot is Y, when gaps are computed across that bar's interval, then
     no waiting gap is reported for X — with or without the lot cap
     dropping that bar.
+11. Given either theme, when `barFill` is called for each of the nine
+    states, then it returns the `chart.<theme>.gantt-<state>` token
+    value for that state, and the nine returned values are mutually
+    distinct; given an unknown state, then it returns the light
+    scheduled fill (`FILL_FALLBACK.scheduled`, in either theme — there
+    is no dark fallback table); given no theme layer, then it returns
+    the light-theme values for all nine states; given a theme layer
+    that answers undefined for one known state, then it returns the
+    light fill for that state and keeps resolving the rest through the
+    theme; and the nine dark values equal the hardcoded `DARK_FILLS`
+    anchor in the test.
