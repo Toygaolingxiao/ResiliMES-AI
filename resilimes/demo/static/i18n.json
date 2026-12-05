@@ -1272,7 +1272,17 @@
       "releaseNeed": "Release recompute runs on the SMT2020 fab only.",
       "releaseChanged": "Showing {shown} of {n} lots whose release moved.",
       "colBefore": "Previous",
-      "colAfter": "New"
+      "colAfter": "New",
+      "mdmNote": "Edits here are a versioned overlay. The schedule still reads the published snapshot.",
+      "mdmEntity": "Object",
+      "mdmField": "Field",
+      "mdmBefore": "Before",
+      "mdmAfter": "After",
+      "mdmSave": "Save version",
+      "mdmVersions": "Versions",
+      "mdmRevert": "Revert",
+      "mdmWhen": "When",
+      "mdmWho": "Who"
     }
   },
   "zh": {
@@ -2548,7 +2558,17 @@
       "releaseNeed": "投片重算只在 SMT2020 上运行。",
       "releaseChanged": "投片时间有变化的 {n} 个批次中，显示 {shown} 个。",
       "colBefore": "以前",
-      "colAfter": "这次"
+      "colAfter": "这次",
+      "mdmNote": "这里的修改是带版本的覆盖层。排程仍读已发布的快照。",
+      "mdmEntity": "对象",
+      "mdmField": "字段",
+      "mdmBefore": "改前",
+      "mdmAfter": "改后",
+      "mdmSave": "保存版本",
+      "mdmVersions": "版本",
+      "mdmRevert": "恢复",
+      "mdmWhen": "时间",
+      "mdmWho": "谁"
     }
   },
   "ja": {
@@ -3824,7 +3844,17 @@
       "releaseNeed": "投入の再計算は SMT2020 の実行だけで行えます。",
       "releaseChanged": "投入時刻が変わった {n} 件中 {shown} 件を表示。",
       "colBefore": "以前",
-      "colAfter": "今回"
+      "colAfter": "今回",
+      "mdmNote": "ここでの変更は版を残す上書きです。スケジュールは公開スナップショットを読みます。",
+      "mdmEntity": "対象",
+      "mdmField": "項目",
+      "mdmBefore": "変更前",
+      "mdmAfter": "変更後",
+      "mdmSave": "版を保存",
+      "mdmVersions": "版",
+      "mdmRevert": "戻す",
+      "mdmWhen": "いつ",
+      "mdmWho": "誰"
     }
   }
 }
