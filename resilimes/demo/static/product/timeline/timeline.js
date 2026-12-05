@@ -1312,7 +1312,11 @@
     };
   }
 
-  window.ResiliTimeline = { mount, scopeNotice, statusFor, whyHref, sourceLine, duration };
+  // barFill is exported for the node parity tests: the nine fills must be
+  // pinned by running the real function, not by re-reading its literal
+  // (a collapsed barFill would still pass a literal-only test — the
+  // nine-into-five collapse that reached main with a green suite).
+  window.ResiliTimeline = { mount, scopeNotice, statusFor, whyHref, sourceLine, duration, barFill };
   const host = document.getElementById("timeline-app");
   if (host) mount(host);
 })();
