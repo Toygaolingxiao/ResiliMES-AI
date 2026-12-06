@@ -60,8 +60,8 @@ _STATIC = Path(__file__).resolve().parents[1] / "demo" / "static"
 
 class RecoverBody(BaseModel):
     scenario: str | None = None
-    incident: str | None = None
-    actor_id: str = "planner.ops"
+    incident: str | None = Field(default=None, max_length=4000)
+    actor_id: str = Field(default="planner.ops", max_length=64)
     actor_role: str = Field(default="planner", max_length=40)
     pace_ms: int | None = Field(default=None, ge=0, le=2000)
 
@@ -193,7 +193,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     actor_id=body.actor_id,
                 )
             except KeyError as exc:
-                raise HTTPException(status_code=404, detail=str(exc)) from exc
+                raise HTTPException(status_code=404, detail=str(exc)[:300]) from exc
         _guard_fab(app.state.settings, body.scenario)
         try:
             report = run_recovery(
@@ -206,7 +206,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 ),
             )
         except KeyError as exc:
-            raise HTTPException(status_code=404, detail=str(exc)) from exc
+            raise HTTPException(status_code=404, detail=str(exc)[:300]) from exc
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
         except (ConfigError, ZetarisDataError, PlantDataError) as exc:
@@ -238,9 +238,18 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.post("/api/schedule-runs")
     def schedule_run_create(body: RecoverBody) -> dict[str, object]:
+        folder = schedule_run_dir()
+        try:
+            folder.mkdir(parents=True, exist_ok=True)
+        except OSError as exc:
+            raise HTTPException(
+                status_code=503, detail="Schedule run storage is unavailable."
+            ) from exc
+        if not folder.is_dir():
+            raise HTTPException(status_code=503, detail="Schedule run storage is unavailable.")
         report = recover(body)
         return record_schedule_run(
-            schedule_run_dir(),
+            folder,
             report,
             actor=body.actor_id,
             scenario=body.scenario or "",
@@ -281,7 +290,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     )
                     events.put(("report", sample.model_dump()))
                 except KeyError as exc:
-                    events.put(("error", {"status": 404, "detail": str(exc)}))
+                    events.put(("error", {"status": 404, "detail": str(exc)[:300]}))
                 except ValueError as exc:
                     events.put(("error", {"status": 422, "detail": str(exc)}))
                 except ContractError as exc:
