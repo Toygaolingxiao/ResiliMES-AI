@@ -38,17 +38,14 @@ from heapq import heappop as _sched_pop
 from heapq import heappush as _sched_push
 from typing import TYPE_CHECKING, Any
 
-from resilimes.kernel.score import class_tier, dynamic_priority, ped_risk, tiered_key
-from resilimes.smt.dispatch_log import (
-    REASON_BATCH_WAIT,
-    REASON_PM_AVOIDANCE,
-    REASON_QTIME_GATE,
-    GapRecorder,
-)
+from resilimes.dispatch.constants import HQ_FALLBACK_SEC as HQ_FALLBACK_SEC
+from resilimes.dispatch.constants import SLACK_CANDIDATE_SEC as SLACK_CANDIDATE_SEC
+from resilimes.kernel.score import dynamic_priority, ped_risk
+from resilimes.priority import class_tier, tiered_key
+from resilimes.smt.dispatch_log import REASON_BATCH_WAIT, GapRecorder
 from resilimes.smt.fab import (
     BATCH_MAX_WAIT_SEC,
     HOT_BATCH_WAIT_SEC,
-    LOOKAHEAD,
     QTIME_URGENT_MARGIN_SEC,
     RESERVE_MAX_SEC,
     REWORK_SEC,
@@ -79,9 +76,7 @@ _QDEADLINE = 5
 # reservation hold plan and release stale holds, count stalled idle tools,
 # snapshot the plan. It never starts a lot: dispatch stays event-triggered.
 _TICK = 6
-# Hard Q-time: re-check a gated origin tool at least this often (it is also
-# woken event-driven when the blocking family frees up).
-HQ_FALLBACK_SEC = 1800.0
+# Hard Q-time fallback interval: see resilimes.dispatch.constants.HQ_FALLBACK_SEC.
 REPLAN_SEC = 300.0
 # ``run_policy(progress=...)`` is called every 4096 events.
 _PROGRESS_MASK = 4095
@@ -94,9 +89,7 @@ _WAFERS = 25
 _DEADLINE_EPS = 1e-3
 # Due dates in the X-factor book. Middle of the 2.5-3 range.
 X_FACTOR = 2.75
-# Lots at least this tight stay in the candidate list when the family cap is on.
-# Pre-registered at 7200 s before the seeds 9-13 run. Not changed after that run.
-SLACK_CANDIDATE_SEC = 7200.0
+# Candidate slack floor: see resilimes.dispatch.constants.SLACK_CANDIDATE_SEC.
 
 
 if TYPE_CHECKING:
@@ -1235,223 +1228,10 @@ class _Sim:
             self.busy_samples.append(elapsed)
 
     def choose(self, tool: int, moment: float) -> tuple[list[int], float | None, str]:
-        t0 = time.perf_counter()
-        fam = self.fab.tool_family[tool]
-        pool = [lot for lot in self.live(fam) if self.eligible(lot, tool, moment)]
-        if self.fz is not None and self.fz.enabled:
-            pool = [lot for lot in pool if self.fz.free_for(lot, tool)]
-        if not pool:
-            self._sample(t0, False)
-            return [], None, ""
-        ready_pool = [lot for lot in pool if self.ready[lot] <= moment + 1e-6]
-        if not ready_pool:
-            wake = min(self.ready[lot] for lot in pool)
-            self._sample(t0, False)
-            return [], wake, ""
-        pool = ready_pool
-        whole = pool
-        over_cap = self.policy == "resilimes" and self.depth[fam] > self.threshold[fam]
-        limit = 8 if over_cap else LOOKAHEAD
-        if self.policy == "smt_rule":
-            # The dataset cascade ranks the whole queue. The candidate cap is ResiliMES.
-            limit = len(pool)
-        if len(pool) > limit:
-            if self.policy == "fifo":
-                pool = pool[:limit]
-            else:
+        """Select lots for an idle tool; delegates to ``dispatch.decide``."""
+        from resilimes.dispatch import decide
 
-                def _cheap(lot: int) -> tuple[float, ...]:
-                    return self.cheap(lot, moment)
-
-                ranked = heapq.nsmallest(limit, pool, key=_cheap)
-                if over_cap:
-                    kept = set(ranked)
-                    for lot in pool:
-                        if lot not in kept and self._slack(lot, moment) <= SLACK_CANDIDATE_SEC:
-                            ranked.append(lot)
-                pool = ranked
-            if self.fix1:
-                # Q-time r2 shortlist (ResiliMES): every lot inside an open
-                # dataset CQT window is a candidate, highest live risk first.
-                kept = set(pool)
-                windowed = [lot for lot in whole if lot not in kept and self.in_window(lot)]
-                windowed.sort(key=lambda lot: -self.risk(lot, moment)[0])
-                self.shortlist_added += len(windowed)
-                pool = pool + windowed
-        # Furnace batching sees the whole same-recipe family queue, not only
-        # the shortlist: a lot cut by the candidate cap can still fill a batch.
-        # Singles still come from the shortlist. Shared by every policy.
-        candidates = pool
-        self.last_recipe_ready = {}
-        if self.batch_family[fam]:
-            for lot in whole:
-                route = self.fab.routes[self.fab.lot_route[lot]]
-                index = self.step[lot]
-                if route.batch_max[index] > 0:
-                    recipe = route.recipe[index]
-                    self.last_recipe_ready[recipe] = self.last_recipe_ready.get(recipe, 0) + 1
-            if len(whole) > len(pool):
-                kept = set(pool)
-                extra = [
-                    lot
-                    for lot in whole
-                    if lot not in kept
-                    and self.fab.routes[self.fab.lot_route[lot]].batch_max[self.step[lot]] > 0
-                ]
-                candidates = pool + extra
-        if self.force_start_at:
-            # Research-arm gap fill: a forced lot is a candidate even when
-            # the candidate cap cut it from the shortlist.
-            kept = set(candidates)
-            for lot in whole:
-                if lot not in kept and self._gap_forced(lot, moment):
-                    candidates.append(lot)
-        pm_start = self.next_pm_start(tool, moment)
-        feasible: list[int] = []
-        skipped = False
-        gated = False
-        gate_wake: float | None = None
-        procs: dict[int, float] = {}
-        for lot in candidates:
-            proc = self.piece_seconds(lot, tool)
-            if self.hq is not None:
-                procs[lot] = proc
-            if pm_start is not None and moment + proc > pm_start:
-                skipped = True
-                if self.gap_recorder is not None:
-                    self.gap_recorder.record(
-                        REASON_PM_AVOIDANCE,
-                        lot=lot,
-                        lots=(lot,),
-                        step=self.step[lot],
-                        tool=tool,
-                        family=fam,
-                        t=moment,
-                        wake=pm_start,
-                        evidence={
-                            "proc_s": proc,
-                            "pm_start_s": pm_start,
-                            "overshoot_s": moment + proc - pm_start,
-                        },
-                    )
-                continue
-            if self.hq is not None:
-                self.hq.urgent_wake = None
-            if (
-                self.hq is not None
-                and not self._gap_forced(lot, moment)
-                and not self.hq.admit(lot, moment, proc)
-            ):
-                if self.gap_recorder is not None:
-                    route = self.fab.routes[self.fab.lot_route[lot]]
-                    index = self.step[lot]
-                    self.gap_recorder.record(
-                        REASON_QTIME_GATE,
-                        lot=lot,
-                        lots=(lot,),
-                        step=index,
-                        tool=tool,
-                        family=fam,
-                        t=moment,
-                        evidence={
-                            "blocked_family": self.hq.blocked_fam,
-                            "target_step": route.cqt_target[index],
-                            "cqt_limit_s": route.cqt_limit[index],
-                            "proc_s": proc,
-                            "deadline_s": self.deadline[lot],
-                        },
-                    )
-                # Woken when the blocking family finishes a step or a tool comes
-                # up (``_hq_wake``); the late fallback covers time-only changes.
-                gated = True
-                self.hq.wait_on(tool)
-                if self.hq.fallback_at.get(tool, -1.0) <= moment:
-                    # One pending fallback wake per tool, or wakes multiply.
-                    when = moment + HQ_FALLBACK_SEC
-                    self.hq.fallback_at[tool] = when
-                    if gate_wake is None or when < gate_wake:
-                        gate_wake = when
-                urgent_at = self.hq.urgent_wake
-                if urgent_at is not None:
-                    # An in-window lot refused while its open window has slack:
-                    # look again when that window turns urgent.
-                    urgent_at = max(moment + 1.0, urgent_at)
-                    if gate_wake is None or urgent_at < gate_wake:
-                        gate_wake = urgent_at
-                continue
-            if self.policy == "resilimes" and not (
-                self.hq is not None and self.hq.expedited(lot, moment)
-            ):
-                opened = self.downstream_ready(lot, moment, proc)
-                if opened is not None and opened > moment + proc + self._open_limit(lot):
-                    gated = True
-                    when = max(moment + 60.0, opened - proc - self._open_limit(lot))
-                    if gate_wake is None or when < gate_wake:
-                        gate_wake = when
-                    continue
-            feasible.append(lot)
-        if gated:
-            self.gated += 1
-        if skipped:
-            # One refused start per decision. The same lot can be seen again later.
-            self.pm_avoided += 1
-        if not feasible:
-            self._sample(t0, True)
-            return [], gate_wake if gate_wake is not None else pm_start, ""
-        singles: list[int] = []
-        batches: list[int] = []
-        for lot in feasible:
-            route = self.fab.routes[self.fab.lot_route[lot]]
-            if route.batch_max[self.step[lot]] > 0:
-                batches.append(lot)
-            else:
-                singles.append(lot)
-        chosen: list[int] = []
-        reason = ""
-        batch_wake: float | None = None
-        if batches:
-            chosen, reason, batch_wake = self.pick_batch(batches, tool, moment)
-            if (
-                self.hq is not None
-                and len(chosen) > 1
-                and not any(self._gap_forced(lot, moment) for lot in chosen)
-            ):
-                # One run starts every member at once: admit them together.
-                admitted = self.hq.admit_batch(chosen, moment, procs)
-                if self.gap_recorder is not None and len(admitted) < len(chosen):
-                    kept = set(admitted)
-                    for lot in chosen:
-                        if lot not in kept:
-                            self.gap_recorder.record(
-                                REASON_QTIME_GATE,
-                                lot=lot,
-                                lots=(lot,),
-                                step=self.step[lot],
-                                tool=tool,
-                                family=fam,
-                                t=moment,
-                                evidence={
-                                    "detail": "batch_joint",
-                                    "blocked_family": self.hq.blocked_fam,
-                                    "proc_s": procs.get(lot),
-                                },
-                            )
-                chosen = admitted
-        if singles:
-            single = min(singles, key=lambda lot: self.rank(lot, tool, moment))
-            if not chosen or self.rank(single, tool, moment) < self.rank(chosen[0], tool, moment):
-                chosen = [single]
-                reason = ""
-        wake_at = batch_wake if not chosen else None
-        self.pending_override = None
-        if chosen and self.policy == "resilimes":
-            urgent = self.qtime_urgent(chosen[0], moment)
-            if urgent is not None:
-                plain = min(feasible, key=lambda lot: self.plain_rank(lot, tool, moment))
-                if plain not in chosen:
-                    self.pending_override = (chosen[0], plain, urgent[0], urgent[1])
-        self._sample(t0, True)
-        return chosen, wake_at, reason
+        return decide(self, tool, moment).as_tuple()
 
     def _gap_forced(self, lot: int, moment: float) -> bool:
         """Research-arm gap fill: this lot's deliberate wait is overridden
@@ -2428,10 +2208,12 @@ class _Sim:
         self._start(tool, fam, moment, chosen, reason)
 
     def dispatch(self, tool: int, moment: float) -> tuple[list[int], float | None, str]:
-        """``choose``, through the frozen zone when it is on."""
+        """``decide``, through the frozen zone when it is on."""
         if self.fz is not None and self.fz.enabled:
             return self.fz.choose(tool, moment)
-        return self.choose(tool, moment)
+        from resilimes.dispatch import decide
+
+        return decide(self, tool, moment).as_tuple()
 
     def _start(self, tool: int, fam: int, moment: float, chosen: list[int], reason: str) -> None:
         started: list[int] = []
