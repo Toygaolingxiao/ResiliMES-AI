@@ -35,7 +35,7 @@ _CONFIRM_PREFIX = "confirm:"
 
 class IntentBody(BaseModel):
     incident: str = Field(min_length=1, max_length=4000)
-    actor_id: str = "planner.ops"
+    actor_id: str = Field(default="planner.ops", max_length=64)
     actor_role: str = Field(default="planner", max_length=40)
 
 
