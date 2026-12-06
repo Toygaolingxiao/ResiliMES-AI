@@ -228,7 +228,9 @@ def main() -> None:
         "heldout_seeds_9_13": _heldout_control(fab),
     }
     _write_artifacts(payload)
-    _sync_ci_lock_from_steady(payload["steady"])
+    steady_block = payload["steady"]
+    assert isinstance(steady_block, dict)
+    _sync_ci_lock_from_steady(steady_block)
 
 
 def _write_artifacts(payload: dict[str, Any]) -> None:
