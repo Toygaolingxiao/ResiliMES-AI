@@ -2,13 +2,17 @@
 
 Public industry benchmark (SMT2020). Source: Kopp, Hassoun, Kalir, and Mönch, IEEE Trans. Semicond. Manuf. 33(4), 2020, doi 10.1109/TSM.2020.3001933. PySCFabSim-release commit `0dbff6a`, directory `datasets/SMT2020_LVHM`. This is not a recording from a production fab.
 
+Generated `2026-12-06T06:51:08Z` from git `42ab6bc6ad8e6437dde847a4aae40baec548f46b`. Refrozen sections: steady. Still carrying prior numbers: litho, pm, hot, steady_no_transport, tight, xfactor, repair_mc, price, heldout_seeds_9_13.
+
+CI re-checks seeds 1–3 of published-dues ResiliMES against `data/smt2020/benchmark_ci_lock.json` (`pytest -m kpi_baseline`). See issue #105.
+
 Fab: 106 station families, 1313 tools, 102 `Litho_*` tools (82 expose scanners plus 20 `Litho_REG`), 10 products, 2156 initial WIP lots, 12 station groups. `Delay_32` is included (400 tools, 147 route steps).
 
 ## The trade
 
 X-factor dues, 48 hours, 87 lots. On-time for ResiliMES and EDD is the same at a 180, 300, 600, 705.59 minute repair. ResiliMES 87/87, 87/87, 83/87, 87/87, 87/87 (431/435 pooled), mean 99.08%. EDD 87/87, 87/87, 85/87, 87/87, 87/87 (433/435 pooled), mean 99.54%. FIFO mean 45.288%. CR mean 76.092%. ResiliMES beats FIFO and CR by a wide margin. Versus EDD it gives up 2 of 435 pooled lots, with re-cleans 44.2 against 55.0 and Q-time violations 231.2 against 470.2 (five-seed means).
 
-Published dues, 48 hours, 56 lots. ResiliMES 32/56, 32/56, 32/56, 32/56, 32/56 (160/280 pooled), mean 57.14%. EDD 33/56, 32/56, 32/56, 32/56, 32/56 (161/280 pooled), mean 57.498%. EDD is ahead by 1 pooled lots.
+Published dues, 48 hours, 56 lots. ResiliMES 21/56, 20/56, 30/56, 26/56, 21/56 (118/280 pooled), mean 42.142%. EDD 33/56, 32/56, 32/56, 32/56, 32/56 (161/280 pooled), mean 57.498%. EDD is ahead by 43 pooled lots.
 
 Tight VIP dues rewrites the dues for the stress test. It is not the published order book. Denominator 21 lots. ResiliMES 6/21, 5/21, 5/21, 6/21, 5/21 (27/105 pooled). EDD 3/21, 3/21, 1/21, 3/21, 3/21 (13/105 pooled). FIFO 1/21, 0/21, 0/21, 0/21, 0/21 (1/105 pooled). CR 3/21, 3/21, 2/21, 3/21, 3/21 (14/105 pooled). Seed 1 weighted tardiness is 7471.6 under EDD and 3573.8 under ResiliMES. The 12-hour lithography click is one seed. It is not the 48-hour lithography study in the appendix.
 
@@ -125,49 +129,49 @@ Seed 1, who paid: no scored non-hot lot finishes later under ResiliMES than unde
 
 ## Appendix: published order book (performance)
 
-On the published dues, a 48-hour horizon, EDD is slightly ahead of ResiliMES on on-time delivery (57.498% against 57.14%). EDD weighted tardiness is 19702.34 minutes against 20098.34. These tables are runtime and knock-on measurements. They are not the claim that earliest-due loses.
+On the published dues, a 48-hour horizon, EDD is slightly ahead of ResiliMES on on-time delivery (57.498% against 42.142%). EDD weighted tardiness is 19842.84 minutes against 23348.1. These tables are runtime and knock-on measurements. They are not the claim that earliest-due loses.
 
 Per seed, on time / lots due. Re-cleans, Q-time, and weighted tardiness are that seed.
 
 | Policy | Seed | On time | Q-time | Re-cleans | Weighted tardiness min |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| resilimes | 1 | 32/56 | 196 | 35 | 19842.7 |
-| resilimes | 2 | 32/56 | 178 | 46 | 20336.2 |
-| resilimes | 3 | 32/56 | 185 | 44 | 20107.6 |
-| resilimes | 4 | 32/56 | 215 | 44 | 20074.7 |
-| resilimes | 5 | 32/56 | 165 | 31 | 20130.5 |
-| edd | 1 | 33/56 | 456 | 50 | 19514.6 |
-| edd | 2 | 32/56 | 405 | 48 | 19406.0 |
-| edd | 3 | 32/56 | 411 | 52 | 19994.3 |
-| edd | 4 | 32/56 | 427 | 63 | 19847.6 |
-| edd | 5 | 32/56 | 409 | 53 | 19749.2 |
-| fifo | 1 | 20/56 | 900 | 75 | 44761.9 |
-| fifo | 2 | 19/56 | 844 | 58 | 47018.1 |
-| fifo | 3 | 19/56 | 781 | 66 | 45915.1 |
-| fifo | 4 | 22/56 | 817 | 79 | 41832.9 |
-| fifo | 5 | 21/56 | 838 | 73 | 44668.8 |
-| cr | 1 | 32/56 | 446 | 47 | 18623.9 |
-| cr | 2 | 32/56 | 397 | 57 | 18972.7 |
-| cr | 3 | 32/56 | 383 | 48 | 19559.4 |
-| cr | 4 | 32/56 | 376 | 60 | 19256.7 |
-| cr | 5 | 32/56 | 372 | 47 | 19370.3 |
-| smt_rule | 1 | 32/56 | 416 | 36 | 19125.3 |
-| smt_rule | 2 | 32/56 | 382 | 23 | 19590.9 |
-| smt_rule | 3 | 32/56 | 371 | 23 | 19203.1 |
-| smt_rule | 4 | 32/56 | 370 | 18 | 19367.2 |
-| smt_rule | 5 | 32/56 | 381 | 23 | 19418.6 |
+| resilimes | 1 | 21/56 | 51 | 74 | 23287.4 |
+| resilimes | 2 | 20/56 | 35 | 58 | 27134.9 |
+| resilimes | 3 | 30/56 | 37 | 64 | 23680.2 |
+| resilimes | 4 | 26/56 | 33 | 64 | 21018.3 |
+| resilimes | 5 | 21/56 | 26 | 57 | 21619.7 |
+| edd | 1 | 33/56 | 510 | 170 | 19823.1 |
+| edd | 2 | 32/56 | 515 | 169 | 19870.6 |
+| edd | 3 | 32/56 | 513 | 171 | 20151.6 |
+| edd | 4 | 32/56 | 486 | 159 | 19700.8 |
+| edd | 5 | 32/56 | 519 | 189 | 19668.1 |
+| fifo | 1 | 21/56 | 836 | 167 | 44455.3 |
+| fifo | 2 | 20/56 | 742 | 161 | 47000.8 |
+| fifo | 3 | 18/56 | 772 | 163 | 43922.7 |
+| fifo | 4 | 22/56 | 776 | 160 | 42164.9 |
+| fifo | 5 | 20/56 | 829 | 178 | 44743.3 |
+| cr | 1 | 31/56 | 540 | 160 | 19024.3 |
+| cr | 2 | 32/56 | 500 | 159 | 18971.4 |
+| cr | 3 | 32/56 | 506 | 152 | 19552.8 |
+| cr | 4 | 31/56 | 491 | 161 | 19829.3 |
+| cr | 5 | 30/56 | 461 | 145 | 20374.8 |
+| smt_rule | 1 | 31/56 | 480 | 123 | 19665.9 |
+| smt_rule | 2 | 31/56 | 436 | 105 | 19666.0 |
+| smt_rule | 3 | 32/56 | 468 | 108 | 19852.7 |
+| smt_rule | 4 | 31/56 | 448 | 106 | 19847.6 |
+| smt_rule | 5 | 31/56 | 461 | 104 | 20081.0 |
 
 ### Steady fab (seeded breakdowns, published PM calendar unshifted)
 
 | Policy | OTD % | Weighted tardiness min | Cycle h | Litho util % | Scanner util % | Q-time | PM avoided | PM overlaps | Candidate cap | Dispatch p50 ms | Dispatch p95 ms | Sim s |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| resilimes | 57.14 | 20098.34 | 27.85 | 79.758 | 79.962 | 187.8 | 0.0 | 0.0 | 217.8 | 0.0002 | 0.0064 | 3.14 |
-| edd | 57.498 | 19702.34 | 26.2 | 76.516 | 76.7 | 421.6 | 0.0 | 0.0 | 0.0 | 0.0002 | 0.0031 | 1.899 |
-| fifo | 36.072 | 44839.36 | 27.306 | 76.712 | 77.074 | 836.0 | 0.0 | 0.0 | 0.0 | 0.0002 | 0.0032 | 1.867 |
-| cr | 57.14 | 19156.6 | 27.624 | 74.646 | 75.108 | 394.8 | 0.0 | 0.0 | 0.0 | 0.0002 | 0.0034 | 2.162 |
-| smt_rule | 57.14 | 19341.02 | 27.76 | 79.86 | 80.354 | 384.0 | 0.0 | 0.0 | 0.0 | 0.0002 | 0.0046 | 3.12 |
+| resilimes | 42.142 | 23348.1 | 28.834 | 70.194 | 70.348 | 36.4 | 0.0 | 0.0 | 192.2 | 0.0008 | 1.0472 | 132.704 |
+| edd | 57.498 | 19842.84 | 26.186 | 76.734 | 76.866 | 508.6 | 0.0 | 0.0 | 0.0 | 0.0007 | 0.0065 | 7.98 |
+| fifo | 36.07 | 44457.4 | 25.666 | 77.928 | 78.204 | 791.0 | 0.0 | 0.0 | 0.0 | 0.0005 | 0.0041 | 3.654 |
+| cr | 55.714 | 19550.52 | 27.408 | 75.8 | 76.272 | 499.6 | 0.0 | 0.0 | 0.0 | 0.0005 | 0.0044 | 4.268 |
+| smt_rule | 55.716 | 19822.64 | 27.676 | 81.388 | 81.838 | 458.6 | 0.0 | 0.0 | 0.0 | 0.0006 | 0.0075 | 6.364 |
 
-`smt_rule` is `rule_HotLotFIRST` with `rank_HP;rank_RSETUP;rank_CR` (PRIOR at least 20 first, then higher PRIOR, then shorter setup, then lower CR). Implant_128, Implant_132, and Implant_91 use `rule_LSSU` (setup first, then that cascade). The idle-tool loop still picks the tool. `wake_LeastSetupTime` is not implemented. On published dues, smt_rule and ResiliMES tie on on-time at 57.14%. Weighted tardiness is 19341.02 minutes under smt_rule and 20098.34 under ResiliMES. Q-time is 384.0 against 187.8. Re-cleans are 24.6 against 40.0. On X-factor dues at a 600-minute repair, ResiliMES on-time 99.08% beats smt_rule 74.942%. Weighted tardiness is 787.52 minutes under smt_rule and 11.5 under ResiliMES. Q-time is 941.4 against 231.2. Re-cleans are 64.2 against 44.2. These rows were not tuned after the run.
+`smt_rule` is `rule_HotLotFIRST` with `rank_HP;rank_RSETUP;rank_CR` (PRIOR at least 20 first, then higher PRIOR, then shorter setup, then lower CR). Implant_128, Implant_132, and Implant_91 use `rule_LSSU` (setup first, then that cascade). The idle-tool loop still picks the tool. `wake_LeastSetupTime` is not implemented. On published dues, smt_rule on-time 55.716% beats ResiliMES 42.142%. Weighted tardiness is 19822.64 minutes under smt_rule and 23348.1 under ResiliMES. Q-time is 458.6 against 36.4. Re-cleans are 109.2 against 63.4. On X-factor dues at a 600-minute repair, ResiliMES on-time 99.08% beats smt_rule 74.942%. Weighted tardiness is 787.52 minutes under smt_rule and 11.5 under ResiliMES. Q-time is 941.4 against 231.2. Re-cleans are 64.2 against 44.2. These rows were not tuned after the run.
 
 ### Lithography breakdown
 
@@ -200,11 +204,11 @@ Every table above moves a lot 1 min to a family in the same STNGRP bay and 3 min
 
 | Policy | On-time with | On-time without | Q-time with | Q-time without | Re-cleans with | Re-cleans without | Cycle h with | Cycle h without |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| resilimes | 57.1% | 57.5% | 187.8 | 192.8 | 40.0 | 38.0 | 27.85 | 27.77 |
-| edd | 57.5% | 58.2% | 421.6 | 432.6 | 53.2 | 57.2 | 26.20 | 26.14 |
-| fifo | 36.1% | 36.1% | 836.0 | 846.6 | 70.2 | 71.8 | 27.31 | 27.22 |
-| cr | 57.1% | 57.5% | 394.8 | 383.8 | 51.8 | 53.0 | 27.62 | 27.62 |
-| smt_rule | 57.1% | 57.1% | 384.0 | 395.8 | 24.6 | 26.6 | 27.76 | 27.38 |
+| resilimes | 42.1% | 57.5% | 36.4 | 192.8 | 63.4 | 38.0 | 28.83 | 27.77 |
+| edd | 57.5% | 58.2% | 508.6 | 432.6 | 171.6 | 57.2 | 26.19 | 26.14 |
+| fifo | 36.1% | 36.1% | 791.0 | 846.6 | 165.8 | 71.8 | 25.67 | 27.22 |
+| cr | 55.7% | 57.5% | 499.6 | 383.8 | 155.4 | 53.0 | 27.41 | 27.62 |
+| smt_rule | 55.7% | 57.1% | 458.6 | 395.8 | 109.2 | 26.6 | 27.68 | 27.38 |
 
 ## Seeds 9-13 control (regenerated by make smt-bench)
 

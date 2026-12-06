@@ -150,9 +150,9 @@ SCENARIOS: dict[str, SmtScenario] = {
             "EDD 3/21, 3/21, 1/21, 3/21, 3/21 (13/105). "
             "Seed 1 weighted tardiness is 7,471.6 under EDD and 3,573.8 under ResiliMES. "
             "Init_Lot_2_13 is the save here: 5.66 h late under EDD, on time under ResiliMES. "
-            "Published dues, 48 h, 56 lots: ResiliMES 160/280 over five seeds "
-            "(mean 57.14%). EDD 161/280 (mean 57.50%). "
-            "EDD is ahead by 1 lot on that book."
+            "Published dues, 48 h, 56 lots: ResiliMES 118/280 over five seeds "
+            "(mean 42.14%). EDD 161/280 (mean 57.50%). "
+            "EDD is ahead by 43 lots on that book (refrozen #105)."
         ),
         incident=(
             "Stress test with dues rewritten. Dielectric_BE_28-1 is down. "
