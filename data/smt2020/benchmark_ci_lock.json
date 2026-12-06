@@ -1,0 +1,82 @@
+{
+  "provenance": {
+    "generated_at": "2026-12-06T06:51:36Z",
+    "git_sha": "42ab6bc6ad8e6437dde847a4aae40baec548f46b",
+    "horizon_h": 48.0,
+    "seeds": [
+      1,
+      2,
+      3
+    ],
+    "policy": "resilimes",
+    "sched_mode": "plan (ambient; RESILIMES_SCHED_MODE unset)",
+    "hard_qtime": "default on",
+    "data_sha256": {
+      "tool.txt.1l": "a7a5339dc55962cd37e87637c35c65917b9c20442b517ac0226bc6280d614e96",
+      "WIP.txt": "5175dc5c17acc53bf599be99922576738ef621407062200027f0b16d7da07035",
+      "part.txt": "fa86df1b5a49e15cba4b6c4f0c58e758347c2403fab100255c5ededa71371b37",
+      "downcal.txt": "c548e7d2c46898717b0e57986c6de745f104b4616cb31e825bf141be4d4baca0",
+      "setup.txt": "bacd8cfdf6ab6599821bb430033dda12802d7424f93501c4dea8d7d1a739cdb7",
+      "setupgrp.txt": "e557590f4bc776607f1100b9cdd27ce373ca0ddec831b56f2ca58465ed0792f1",
+      "fromto.txt": "56229f6f17e347e7092aec03aeec98d95628676d765555b1a1d6d0af1c95f8d1",
+      "order.txt": "f47d7163bf292fc3ac637cffdbe5946e209dde04470acdf86334ffb7fbc6fb07",
+      "attach.txt": "b2b32badc09121c9f2b596c1a10a42418f4de16590fe32923ec8b7f9c446d62d",
+      "pmcal.txt": "8c6f791d45ba6ac31913848f32fec78191e52e4021688a75bd46bd8090fc376a",
+      "route_1.txt": "fe3a01416aca85116bf53cec2276b9834e472f97aff395b98a73acf09a550090",
+      "route_2.txt": "edd41aeeaad8bc4b55029494bd6905eddd68382a45cd7f41c85d2d0c257e5809",
+      "route_3.txt": "21f8e94fd36b66c869efa482056257c1c8c908b1550731e7fde9f9f2e96b74ef",
+      "route_4.txt": "f9daf7e844299bfb5722172b4fde6b8354a761d6fcc4fd40a27d53cc43278ac9",
+      "route_5.txt": "a33b1ab6e0169770fd47dcc5e849698bf98fa73d31ccc43f1279f27ae04a9530",
+      "route_6.txt": "c012aa3d2d84e338aa594fcb0deb2744d9cb09040fd8f142aef630dd11138bf4",
+      "route_7.txt": "b3ababe660f6d9ca907e0d69f20683c8baa091142bd954beb976310f3273b075",
+      "route_8.txt": "fead38c4e7ae450a9701bbee1bdbae9e9855141586781b811303e5c06f2b1622",
+      "route_9.txt": "9944b6304418aad3be9c4f7676c67a2fd6e4e5880727db626dbff115fc8b0aa5",
+      "route_10.txt": "f2220b8acbe116d613ab033124af3e86db10d46f8db8eef8397c43fa50e96d22"
+    },
+    "refrozen_sections": [
+      "steady.resilimes"
+    ],
+    "issue": "https://github.com/Toygaolingxiao/ResiliMES-AI/issues/105"
+  },
+  "seeds": [
+    {
+      "seed": 1,
+      "plan_used": true,
+      "hard_qtime": true,
+      "on_time_pct": 37.5,
+      "due_in_horizon": 56,
+      "already_late": 10,
+      "completed_routes": 86,
+      "weighted_tardiness_min": 23287.4,
+      "cycle_time_h": 28.76,
+      "qtime_violations": 51,
+      "recleans": 74
+    },
+    {
+      "seed": 2,
+      "plan_used": true,
+      "hard_qtime": true,
+      "on_time_pct": 35.71,
+      "due_in_horizon": 56,
+      "already_late": 10,
+      "completed_routes": 88,
+      "weighted_tardiness_min": 27134.9,
+      "cycle_time_h": 30.07,
+      "qtime_violations": 35,
+      "recleans": 58
+    },
+    {
+      "seed": 3,
+      "plan_used": true,
+      "hard_qtime": true,
+      "on_time_pct": 53.57,
+      "due_in_horizon": 56,
+      "already_late": 10,
+      "completed_routes": 81,
+      "weighted_tardiness_min": 23680.2,
+      "cycle_time_h": 27.89,
+      "qtime_violations": 37,
+      "recleans": 64
+    }
+  ]
+}

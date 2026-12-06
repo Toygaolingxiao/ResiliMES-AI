@@ -6,6 +6,7 @@ The interactive console uses a 12-hour horizon so a click stays short.
 
 from __future__ import annotations
 
+import argparse
 import json
 import os
 import random
@@ -14,6 +15,8 @@ from statistics import mean, pstdev
 from typing import Any
 
 from resilimes.config import ROOT
+from resilimes.smt.benchmark_lock import provenance as lock_provenance
+from resilimes.smt.benchmark_lock import write_lock
 from resilimes.smt.fab import LITHO_MTTR_MIN, REWORK_SEC, Fab, load_fab
 from resilimes.smt.scenarios import SCENARIOS, SEEDS, STUDY_HORIZON_SEC, simulate_pair
 from resilimes.smt.simulate import (
@@ -101,8 +104,12 @@ def _job(item: tuple[str, dict[str, Any]]) -> RunResult:
 
 
 def _run_all(items: list[tuple[str, dict[str, Any]]]) -> list[RunResult]:
-    """Run jobs in order. Workers fork after ``_FABS`` is filled."""
-    if _WORKERS <= 1 or len(items) <= 1:
+    """Run jobs in order. Workers inherit ``_FABS`` after fork (Unix).
+
+    On Windows, ``fork`` is unavailable: fall back to serial runs unless the
+    caller set ``RESILIMES_BENCH_WORKERS=1`` explicitly for the same path.
+    """
+    if _WORKERS <= 1 or len(items) <= 1 or os.name == "nt":
         return [_job(item) for item in items]
     with get_context("fork").Pool(min(_WORKERS, len(items))) as pool:
         return pool.map(_job, items, chunksize=1)
@@ -178,6 +185,20 @@ def main() -> None:
         fab, horizon, ("resilimes", "edd", "fifo", "cr", "smt_rule"), kind="no_transport"
     )
     payload = {
+        "provenance": lock_provenance(
+            refrozen=[
+                "steady",
+                "litho",
+                "pm",
+                "hot",
+                "steady_no_transport",
+                "tight",
+                "xfactor",
+                "repair_mc",
+                "price",
+                "heldout_seeds_9_13",
+            ]
+        ),
         "horizon_h": horizon / 3600.0,
         "seeds": list(SEEDS),
         "counts": {
@@ -206,12 +227,130 @@ def main() -> None:
         "price": _prices(fab),
         "heldout_seeds_9_13": _heldout_control(fab),
     }
+    _write_artifacts(payload)
+    _sync_ci_lock_from_steady(payload["steady"])
+
+
+def _write_artifacts(payload: dict[str, Any]) -> None:
     json_path = ROOT / "data" / "smt2020" / "benchmark.json"
     json_path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
     doc = ROOT / "docs" / "SMT2020_SCALE.md"
     doc.write_text(_markdown(payload), encoding="utf-8")
     print(f"wrote {json_path}", flush=True)
     print(f"wrote {doc}", flush=True)
+
+
+def _sync_ci_lock_from_steady(steady: dict[str, Any]) -> None:
+    """Refresh the CI lock from the regenerated steady.resilimes seed rows."""
+    from resilimes.smt.benchmark_lock import LOCK_KEYS
+
+    rows = []
+    for item in steady["resilimes"]["seeds"]:
+        if int(item["seed"]) not in (1, 2, 3):
+            continue
+        rows.append(
+            {
+                "seed": int(item["seed"]),
+                "plan_used": True,
+                "hard_qtime": True,
+                **{key: item[key] for key in LOCK_KEYS},
+            }
+        )
+    write_lock(rows, refrozen=["steady.resilimes"])
+    print(f"wrote {ROOT / 'data' / 'smt2020' / 'benchmark_ci_lock.json'}", flush=True)
+
+
+def _pack_from_public(
+    rows_by_policy: dict[str, list[dict[str, Any]]], *, spread: bool = False
+) -> dict[str, Any]:
+    """Build a ``_pack``-shaped block from already-public seed dicts."""
+    packed: dict[str, Any] = {}
+    for policy, runs in rows_by_policy.items():
+        body: dict[str, Any] = {
+            "mean": {
+                key: (
+                    None
+                    if not [item[key] for item in runs if item.get(key) is not None]
+                    else round(
+                        float(mean(item[key] for item in runs if item.get(key) is not None)),
+                        4 if key in _LATENCY else 3,
+                    )
+                )
+                for key in _KEYS
+            },
+            "seeds": runs,
+        }
+        if spread:
+            body["std"] = {
+                key: (
+                    None
+                    if len([item[key] for item in runs if item.get(key) is not None]) < 2
+                    else round(
+                        float(pstdev(item[key] for item in runs if item.get(key) is not None)),
+                        4 if key in _LATENCY else 3,
+                    )
+                )
+                for key in _KEYS
+            }
+        packed[policy] = body
+    return packed
+
+
+def refreeze_steady() -> None:
+    """Re-run only the published-dues steady matrix and rewrite facade files.
+
+    Other sections (xfactor, tight, …) stay as previously committed; provenance
+    records which sections were refreshed. Use full ``main()`` for a complete
+    rebuild when wall-clock allows. Uses ``ProcessPoolExecutor`` so Windows
+    can parallelise (the fork pool path is Unix-only).
+    """
+    from concurrent.futures import ProcessPoolExecutor, as_completed
+
+    from resilimes.smt.benchmark_lock import measure_steady_public
+
+    path = ROOT / "data" / "smt2020" / "benchmark.json"
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    policies = ("resilimes", "edd", "fifo", "cr", "smt_rule")
+    jobs = [(policy, seed) for policy in policies for seed in SEEDS]
+    workers = min(_WORKERS, len(jobs))
+    print(f"{workers} workers (steady-only, {len(jobs)} runs)", flush=True)
+    found: dict[str, list[dict[str, Any]]] = {policy: [] for policy in policies}
+    with ProcessPoolExecutor(max_workers=max(1, workers)) as pool:
+        futs = {
+            pool.submit(measure_steady_public, policy, seed): (policy, seed)
+            for policy, seed in jobs
+        }
+        for fut in as_completed(futs):
+            policy, seed = futs[fut]
+            row = fut.result()
+            found[policy].append(row)
+            print(f"done {policy} seed {seed} on_time={row['on_time_pct']}", flush=True)
+    for policy in policies:
+        found[policy].sort(key=lambda item: int(item["seed"]))
+    packed = _pack_from_public(found)
+    payload["steady"] = packed
+    prev = payload.get("provenance") or {}
+    payload["provenance"] = lock_provenance(refrozen=["steady"])
+    stale = [
+        name
+        for name in (
+            "litho",
+            "pm",
+            "hot",
+            "steady_no_transport",
+            "tight",
+            "xfactor",
+            "repair_mc",
+            "price",
+            "heldout_seeds_9_13",
+        )
+        if name in payload
+    ]
+    payload["provenance"]["stale_sections"] = stale
+    payload["provenance"]["previous_generated_at"] = prev.get("generated_at")
+    payload["provenance"]["previous_git_sha"] = prev.get("git_sha")
+    _write_artifacts(payload)
+    _sync_ci_lock_from_steady(packed)
 
 
 def _tight_matrix(fab: Any) -> dict[str, list[RunResult]]:
@@ -638,6 +777,23 @@ def _transport_note(payload: dict[str, Any]) -> str:
 
 def _markdown(payload: dict[str, Any]) -> str:
     counts = payload["counts"]
+    prov = payload.get("provenance") or {}
+    prov_lines: list[str] = []
+    if prov:
+        sha = prov.get("git_sha") or "unknown"
+        when = prov.get("generated_at") or "unknown"
+        refrozen = ", ".join(prov.get("refrozen_sections") or []) or "(none)"
+        stale = ", ".join(prov.get("stale_sections") or [])
+        prov_lines = [
+            f"Generated `{when}` from git `{sha}`. "
+            f"Refrozen sections: {refrozen}."
+            + (f" Still carrying prior numbers: {stale}." if stale else ""),
+            "",
+            "CI re-checks seeds 1-3 of published-dues ResiliMES against "
+            "`data/smt2020/benchmark_ci_lock.json` (`pytest -m kpi_baseline`). "
+            "See issue #105.",
+            "",
+        ]
     lines = [
         "# SMT2020 full-fab measurements",
         "",
@@ -647,6 +803,7 @@ def _markdown(payload: dict[str, Any]) -> str:
         "directory `datasets/SMT2020_LVHM`. This is not a recording from a "
         "production fab.",
         "",
+        *prov_lines,
         f"Fab: {counts['groups']} station families, {counts['tools']} tools, "
         f"{counts['litho_tools']} `Litho_*` tools "
         f"({counts['scanner_tools']} expose scanners plus "
@@ -778,7 +935,8 @@ def _markdown(payload: dict[str, Any]) -> str:
         "",
         _heldout(payload),
         "",
-        "Per-seed rows are in `data/smt2020/benchmark.json`. Regenerate with `make smt-bench`.",
+        "Per-seed rows are in `data/smt2020/benchmark.json`. "
+        "Regenerate with `make smt-bench` (full) or `make smt-bench-steady` (published dues only).",
         "What the extract contains, and what this simulator leaves out, is "
         "[SMT2020_PROVENANCE.md](SMT2020_PROVENANCE.md).",
         "",
@@ -1162,5 +1320,19 @@ def _table(block: dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
+def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--steady-only",
+        action="store_true",
+        help="Re-run published-dues steady matrix only and rewrite facade files",
+    )
+    return parser.parse_args(argv)
+
+
 if __name__ == "__main__":
-    main()
+    args = _parse_args()
+    if args.steady_only:
+        refreeze_steady()
+    else:
+        main()
