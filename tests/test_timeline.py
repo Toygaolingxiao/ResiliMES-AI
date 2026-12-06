@@ -649,12 +649,12 @@ def test_api_groups_filters_and_serves_the_page() -> None:
     assert client.get("/api/timeline", params={"t0": 20, "t1": 10}).status_code == 422
     page = client.get("/timeline")
     assert page.status_code == 200
-    # Anchor to the closing quote: a bare "?v=4" substring would also
-    # match "?v=40" / "?v=400" and silently pass a drifted version
+    # Anchor to the closing quote: a bare "?v=5" substring would also
+    # match "?v=50" / "?v=500" and silently pass a drifted version
     # (same pin pattern as the import page, #128). Anchor to `src="`
     # as well: without it a rewritten URL whose path merely contains
     # the target (e.g. `//assets/...` or a foreign origin) would pass.
-    assert 'src="/assets/product/timeline/timeline.js?v=4"' in page.text
+    assert 'src="/assets/product/timeline/timeline.js?v=5"' in page.text
     script = client.get("/assets/product/timeline/timeline.js")
     assert script.status_code == 200
     assert "ResiliTimeline" in script.text
@@ -668,13 +668,13 @@ TIMELINE_HTML = ROOT / "resilimes" / "demo" / "static" / "product" / "timeline" 
 def test_timeline_script_reference_is_version_pinned() -> None:
     html = TIMELINE_HTML.read_text(encoding="utf-8")
     # Same pin pattern as the import page (#128): anchor to the closing
-    # quote so "?v=40" / "?v=400" cannot pass, reject a bare link, and
+    # quote so "?v=50" / "?v=500" cannot pass, reject a bare link, and
     # pin the reference string to exactly one occurrence. Anchor to
     # `src="` as well: without it a rewritten URL whose path merely
     # contains the target (e.g. `//assets/...` or a foreign origin)
     # would pass. The count does not prove the string sits inside an
     # executed <script> tag (see known limitation).
-    assert 'src="/assets/product/timeline/timeline.js?v=4"' in html
+    assert 'src="/assets/product/timeline/timeline.js?v=5"' in html
     assert '/assets/product/timeline/timeline.js"' not in html
     assert html.count("/assets/product/timeline/timeline.js") == 1
 
@@ -1154,3 +1154,149 @@ def test_timeline_duration_never_shows_60m(tmp_path: Path) -> None:
     assert result.returncode == 0, result.stderr or result.stdout
     report = json.loads(result.stdout.strip().splitlines()[-1])
     assert report["failures"] == []
+
+
+# barFill is behaviour, not a literal: FILL_FALLBACK is already pinned to
+# tokens.json by a regex test, but a barFill that collapsed two states at
+# runtime (the #132 shape) would still pass that test. This driver runs
+# the real function in a vm with a stubbed ResiliTheme, in three modes:
+# a theme layer returning the tokens.json chart values (light, then
+# dark), and no theme layer at all (the FILL_FALLBACK path). The stub
+# models the CHART-table path of theme-colors.js; the CSS-variable path
+# is covered by the tokens.css generator byte pin. The legend swatches
+# and the canvas bars both take their colour from barFill, so pinning
+# barFill pins the drawn colours too.
+BAR_FILL_DRIVER = r"""
+const fs = require("fs");
+const vm = require("vm");
+const src = fs.readFileSync(process.argv[2], "utf-8");
+const tokens = JSON.parse(fs.readFileSync(process.argv[3], "utf-8"));
+const mode = process.argv[4]; // "themed" | "fallback"
+// Absolute dark anchor, passed in by the test (argv[5], JSON): the stub
+// and the expectations below both read tokens.json, so without this
+// table a wrong dark value in tokens.json (plus a regen) would pass.
+// The light side needs no such table: FILL_FALLBACK is its independent
+// hardcoded copy, exercised by the fallback mode.
+const absoluteDark = process.argv[5] ? JSON.parse(process.argv[5]) : null;
+const STATES = ["processing", "scheduled", "reserved", "waiting", "transport", "setup", "down", "pm", "idle"];
+const failures = [];
+function check(name, cond, extra) {
+  if (!cond) failures.push(extra === undefined ? name : `${name}: ${JSON.stringify(extra)}`);
+}
+function loadBarFill(themeName, muted) {
+  const sandbox = {
+    window: {},
+    document: { getElementById: () => null },
+    console,
+  };
+  if (themeName !== null) {
+    sandbox.window.ResiliTheme = {
+      theme: () => themeName,
+      chart: (name) => {
+        if (muted && muted.has(name)) return undefined;
+        const entry = tokens.chart[themeName][name];
+        return entry ? entry.value : undefined;
+      },
+    };
+  }
+  vm.createContext(sandbox);
+  vm.runInContext(src, sandbox);
+  return sandbox.window.ResiliTimeline.barFill;
+}
+if (mode === "themed") {
+  for (const themeName of ["light", "dark"]) {
+    const barFill = loadBarFill(themeName, null);
+    check(`barFill is exported (${themeName})`, typeof barFill === "function");
+    if (typeof barFill !== "function") continue;
+    const fills = STATES.map((s) => barFill(s));
+    for (let i = 0; i < STATES.length; i++) {
+      const expected = tokens.chart[themeName][`gantt-${STATES[i]}`].value.toLowerCase();
+      check(`${themeName} fill for ${STATES[i]}`, (fills[i] || "").toLowerCase() === expected, { got: fills[i], expected });
+    }
+    check(`${themeName} fills are nine distinct values`, new Set(fills.map((f) => (f || "").toLowerCase())).size === 9, fills);
+    // Unknown states fall through the theme layer and FILL_FALLBACK to
+    // FILL_FALLBACK.scheduled, which is the LIGHT scheduled value in
+    // either theme (there is no dark fallback table).
+    const lightScheduled = tokens.chart.light["gantt-scheduled"].value.toLowerCase();
+    check(`${themeName} unknown state falls back to the light scheduled fill`, (barFill("not-a-state") || "").toLowerCase() === lightScheduled, barFill("not-a-state"));
+    if (themeName === "dark" && absoluteDark) {
+      for (let i = 0; i < STATES.length; i++) {
+        const anchor = (absoluteDark[STATES[i]] || "").toLowerCase();
+        check(`dark fill for ${STATES[i]} matches the absolute anchor`, (fills[i] || "").toLowerCase() === anchor, { got: fills[i], anchor });
+      }
+    }
+  }
+  // Degraded theme layer: chart() answers undefined for one known
+  // state; barFill must fall through to FILL_FALLBACK for that state
+  // only, and keep resolving the other eight through the theme.
+  const degraded = loadBarFill("light", new Set(["gantt-down"]));
+  check("barFill is exported (degraded theme)", typeof degraded === "function");
+  if (typeof degraded === "function") {
+    const downFallback = tokens.chart.light["gantt-down"].value.toLowerCase();
+    check("degraded theme falls back to FILL_FALLBACK for the muted state", (degraded("down") || "").toLowerCase() === downFallback, degraded("down"));
+    const scheduled = tokens.chart.light["gantt-scheduled"].value.toLowerCase();
+    check("degraded theme still resolves other states", (degraded("scheduled") || "").toLowerCase() === scheduled, degraded("scheduled"));
+  }
+} else if (mode === "fallback") {
+  const barFill = loadBarFill(null, null);
+  check("barFill is exported (no theme)", typeof barFill === "function");
+  if (typeof barFill === "function") {
+    const fills = STATES.map((s) => barFill(s));
+    for (let i = 0; i < STATES.length; i++) {
+      const expected = tokens.chart.light[`gantt-${STATES[i]}`].value.toLowerCase();
+      check(`no-theme fill for ${STATES[i]} is the light value`, (fills[i] || "").toLowerCase() === expected, { got: fills[i], expected });
+    }
+    const scheduled = tokens.chart.light["gantt-scheduled"].value.toLowerCase();
+    check("no-theme unknown state falls back to scheduled", (barFill("not-a-state") || "").toLowerCase() === scheduled, barFill("not-a-state"));
+  }
+} else {
+  failures.push(`unknown mode: ${mode}`);
+}
+console.log(JSON.stringify({ failures }));
+"""
+
+
+TOKENS_JSON = ROOT / "docs" / "design" / "tokens.json"
+
+# Absolute dark anchor: the nine dark fills, hardcoded here so a wrong
+# dark value in tokens.json (plus a regen of tokens.js/css) cannot pass
+# unnoticed. If the dark palette legitimately changes, update this table
+# in the same PR (like FILL_FALLBACK is the light side's hardcoded copy).
+DARK_FILLS = {
+    "processing": "#f5d000",
+    "scheduled": "#7ba8f5",
+    "reserved": "#ff85c2",
+    "waiting": "#9ad42e",
+    "transport": "#9a9ad4",
+    "setup": "#ffb833",
+    "down": "#a09890",
+    "pm": "#b0b0b0",
+    "idle": "#4a4640",
+}
+
+
+def _run_bar_fill_driver(tmp_path: Path, mode: str) -> None:
+    driver = tmp_path / f"timeline_bar_fill_{mode}_driver.cjs"
+    driver.write_text(BAR_FILL_DRIVER, encoding="utf-8")
+    result = subprocess.run(
+        ["node", str(driver), str(TIMELINE_JS), str(TOKENS_JSON), mode, json.dumps(DARK_FILLS)],
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr or result.stdout
+    report = json.loads(result.stdout.strip().splitlines()[-1])
+    assert report["failures"] == []
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node is not installed")
+def test_timeline_bar_fill_matches_chart_tokens(tmp_path: Path) -> None:
+    """barFill returns the chart token values, nine distinct per theme."""
+    _run_bar_fill_driver(tmp_path, "themed")
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node is not installed")
+def test_timeline_bar_fill_falls_back_to_light_without_theme(tmp_path: Path) -> None:
+    """With no theme layer, barFill returns the light fills (FILL_FALLBACK)."""
+    _run_bar_fill_driver(tmp_path, "fallback")

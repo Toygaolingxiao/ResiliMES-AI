@@ -190,6 +190,18 @@
       "file": "tests/test_style_budget.py",
       "node": "test_budget_and_baseline_paths_are_pinned",
       "why": "Candidate 18 / 1c-1d — BUDGET_PATH/BASELINE_PATH values pinned; budget, baseline and counted CSS files must be regular files"
+    },
+    {
+      "id": "timeline-bar-fill-behaviour",
+      "file": "tests/test_timeline.py",
+      "node": "test_timeline_bar_fill_matches_chart_tokens",
+      "why": "Candidate 15 — barFill runtime nine-fill parity per theme, dark absolute anchor, degraded theme layer"
+    },
+    {
+      "id": "timeline-bar-fill-fallback",
+      "file": "tests/test_timeline.py",
+      "node": "test_timeline_bar_fill_falls_back_to_light_without_theme",
+      "why": "Candidate 15 — barFill without a theme layer returns the light fills"
     }
   ],
   "doc_headings": [
@@ -234,6 +246,12 @@
       "file": "docs/CONSOLE_DELIVERY_CHARTER.md",
       "heading": "## Worklines",
       "why": "Charter worklines must remain findable"
+    },
+    {
+      "id": "timeline-bar-fills",
+      "file": "docs/TIMELINE_SCOPE.md",
+      "heading": "## Bar fills",
+      "why": "Candidate 15 — Bar fills section documents the runtime pin and acceptance 11"
     }
   ]
 }
