@@ -70,11 +70,11 @@ from typing import Any
 
 from resilimes.config import ROOT
 from resilimes.data.smt2020_kernel import SNAPSHOT, _rows, _stamp, _to_sec
-from resilimes.kernel.score import class_tier, lot_value, order_class_from_priority
+from resilimes.kernel.score import lot_value, order_class_from_priority
+from resilimes.priority import BANDS, band_of, class_tier, plan_lot_priority
 from resilimes.smt.fab import Fab, Route, lot_number, measured, transport_seconds
 
 DAY_SEC = 86400.0
-BANDS = ("critical", "behind", "on_plan", "ahead")
 SCENARIO_PUBLISHED = "published"
 
 _ARRIVE = 0
@@ -221,7 +221,13 @@ class PlanningOutput:
     def priority_key(self, lot_id: str) -> tuple[float, ...]:
         """Sort key for the scheduler: smaller is more urgent."""
         item = self._by_id[lot_id]
-        return (float(item.rank),)
+        return plan_lot_priority(
+            order_class=item.order_class,
+            band=item.band,
+            rank=item.rank,
+            score=item.score,
+            raw_slack_sec=item.raw_slack_sec,
+        ).rank
 
     def step_due(self, lot_id: str, route_step: int) -> float | None:
         return self._by_id[lot_id].due_of(route_step)
@@ -792,16 +798,6 @@ def _tool_pm(
             else:
                 found[tool] = _merge(list(inp.tool_pm.get(tool, [])))
     return found
-
-
-def band_of(raw_slack: float, score: float) -> str:
-    if raw_slack < 0.0:
-        return "critical"
-    if score < 0.0:
-        return "behind"
-    if score >= 1.0:
-        return "ahead"
-    return "on_plan"
 
 
 def _qtime(

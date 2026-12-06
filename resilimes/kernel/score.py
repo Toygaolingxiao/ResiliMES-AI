@@ -24,6 +24,12 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass
 
+# Canonical home is ``resilimes.priority`` (#137 F1). Re-exported so existing
+# ``from resilimes.kernel.score import class_tier, tiered_key`` keeps working.
+from resilimes.priority import CLASS_TIER as CLASS_TIER
+from resilimes.priority import class_tier as class_tier
+from resilimes.priority import tiered_key as tiered_key
+
 # One minute. At or below this, 1/slack is the cap instead of growing without
 # bound or turning negative.
 SLACK_FLOOR_SEC = 60.0
@@ -159,36 +165,6 @@ def dispatch_score(
     """Higher is dispatched first. PED is added. CR and hot are not terms."""
     weights = weights or DispatchWeights()
     return weights.w_dpi * dpi - weights.w_setup * setup_sec + weights.w_ped * ped
-
-
-CLASS_TIER = {"VIP": 0, "hot": 1}
-
-
-def class_tier(order_class: str) -> int:
-    """0 VIP, 1 hot, 2 everything else. From SMT2020 PRIOR via the class."""
-    return CLASS_TIER.get(order_class, 2)
-
-
-def tiered_key(
-    *,
-    order_class: str,
-    slack_sec: float,
-    setup_sec: float,
-    ped: float,
-) -> tuple[float, ...]:
-    """Lexicographic dispatch order. Smaller is dispatched first.
-
-    1. class tier (VIP, hot, normal). Nothing in a lower tier can outrank it.
-    2. late band: a lot whose remaining theoretical process already misses its
-       due date goes before an on-time lot of the same tier.
-    3. queue-time risk (PED), then setup avoidance (seconds of setup).
-    4. remaining slack, ascending. That is the DPI urgency order inside a
-       tier, without the 60 s slack floor that made every late lot tie at the
-       cap (a late normal lot scored 61 and outranked an on-time VIP).
-    No weights: the terms never trade against each other.
-    """
-    late = 0.0 if slack_sec <= 0.0 else 1.0
-    return (float(class_tier(order_class)), late, -ped, setup_sec, slack_sec)
 
 
 def score_terms(
