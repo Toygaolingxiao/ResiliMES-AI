@@ -1,8 +1,12 @@
 """Lot selection extracted from ``_Sim.choose`` (#137 F2 / #145).
 
 ``select_lots(sim, tool, moment)`` is the simulation decision core. It takes the
-live ``_Sim`` (or a test double with the same surface) and returns the same
-``(lots, wake_at, reason)`` triple ``choose`` used to return. No I/O.
+live ``_Sim`` (or a test double with the same surface, including ``params``)
+and returns the same ``(lots, wake_at, reason)`` triple ``choose`` used to
+return. No I/O.
+
+All tunable thresholds come from ``sim.params`` (``resilimes.dispatch.params``,
+Issue #170 S1); this module reads no module constant and no environment.
 """
 
 from __future__ import annotations
@@ -11,9 +15,7 @@ import heapq
 import time
 from typing import Any
 
-from resilimes.dispatch.constants import HQ_FALLBACK_SEC, SLACK_CANDIDATE_SEC
 from resilimes.smt.dispatch_log import REASON_PM_AVOIDANCE, REASON_QTIME_GATE
-from resilimes.smt.fab import LOOKAHEAD
 
 
 def select_lots(sim: Any, tool: int, moment: float) -> tuple[list[int], float | None, str]:
@@ -33,7 +35,7 @@ def select_lots(sim: Any, tool: int, moment: float) -> tuple[list[int], float | 
     pool = ready_pool
     whole = pool
     over_cap = sim.policy == "resilimes" and sim.depth[fam] > sim.threshold[fam]
-    limit = 8 if over_cap else LOOKAHEAD
+    limit = sim.params.over_cap_limit if over_cap else sim.params.candidate_cap
     if sim.policy == "smt_rule":
         # The dataset cascade ranks the whole queue. The candidate cap is ResiliMES.
         limit = len(pool)
@@ -49,7 +51,10 @@ def select_lots(sim: Any, tool: int, moment: float) -> tuple[list[int], float | 
             if over_cap:
                 kept = set(ranked)
                 for lot in pool:
-                    if lot not in kept and sim._slack(lot, moment) <= SLACK_CANDIDATE_SEC:
+                    if (
+                        lot not in kept
+                        and sim._slack(lot, moment) <= sim.params.slack_candidate_sec
+                    ):
                         ranked.append(lot)
             pool = ranked
         if sim.fix1:
@@ -149,7 +154,7 @@ def select_lots(sim: Any, tool: int, moment: float) -> tuple[list[int], float | 
             sim.hq.wait_on(tool)
             if sim.hq.fallback_at.get(tool, -1.0) <= moment:
                 # One pending fallback wake per tool, or wakes multiply.
-                when = moment + HQ_FALLBACK_SEC
+                when = moment + sim.params.hq_fallback_sec
                 sim.hq.fallback_at[tool] = when
                 if gate_wake is None or when < gate_wake:
                     gate_wake = when
