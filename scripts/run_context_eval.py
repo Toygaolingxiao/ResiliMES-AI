@@ -33,7 +33,6 @@ from collections import Counter
 from pathlib import Path
 from typing import Any
 
-os.environ.setdefault("RESILIMES_SCHED_MODE", "strict_qtime")
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from resilimes.common.llm import Completer, LlmResult
@@ -243,6 +242,24 @@ def main() -> int:
         "Nightshift/Nemotron on the owner's machine) instead of the EvalPolisher mock",
     )
     args = parser.parse_args()
+    # CLI-only default (Issue #174): the script runs its kits under
+    # strict_qtime, but importing this module must never touch the process
+    # environment — an import-time setdefault used to flip every later test
+    # in the same pytest process to strict_qtime with no trace. The default
+    # is set here, before build_kits reads the mode, and restored on exit so
+    # a programmatic main() call leaves no sticky environment behind.
+    previous_mode = os.environ.get("RESILIMES_SCHED_MODE")
+    os.environ.setdefault("RESILIMES_SCHED_MODE", "strict_qtime")
+    try:
+        return _main(args)
+    finally:
+        if previous_mode is None:
+            os.environ.pop("RESILIMES_SCHED_MODE", None)
+        else:
+            os.environ["RESILIMES_SCHED_MODE"] = previous_mode
+
+
+def _main(args: argparse.Namespace) -> int:
     fixture = json.loads(args.fixture.read_text(encoding="utf-8"))
     questions = fixture["questions"][: args.limit] if args.limit else fixture["questions"]
     kits = build_kits({item["run"] for item in questions})
