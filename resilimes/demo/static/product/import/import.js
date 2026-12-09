@@ -153,6 +153,20 @@
   const MAX_CELL = 120;
   const MAX_COLUMNS = 20;
 
+  // One file-size gate for the whole page. The limit is the server's:
+  // POST /api/explain/import takes at most 2,000,000 characters
+  // (ImportBody.text), and the docs say the file is at most 2 MB — so a
+  // byte count of 2,000,000 is the conservative equivalent (in UTF-8
+  // every character is at least one byte, so a file within the byte
+  // limit always fits the character limit). The quality and cases pages
+  // cap at 5 MiB, but those files are never POSTed as raw text; import
+  // files are, so this page follows the server, not the sibling pages.
+  const IMPORT_MAX_FILE_BYTES = 2_000_000;
+
+  function isFileTooLarge(sizeBytes) {
+    return sizeBytes > IMPORT_MAX_FILE_BYTES;
+  }
+
   // A quote only opens a quoted field at the start of a field (row start
   // or just after a comma). A stray quote mid-field — `5" long` in a real
   // log — is literal text, so it can no longer swallow the rest of the
@@ -246,12 +260,22 @@
   // `{`/`[`) needs one object line, anything else needs two, so a real
   // CSV that happens to contain a single JSON-looking line is not
   // hijacked. Lines that fail to parse, or parse to a non-object, are
-  // skipped and counted — never folded into a CSV table.
+  // skipped and counted — never folded into a CSV table. Only a line
+  // starting with `{` is ever parsed: a CSV file reaches this function
+  // first, and a quoted field can hold millions of newlines — trying
+  // JSON.parse on each of those lines cost about 11µs apiece (about
+  // 27 s for a 5 MB file), while the CSV parse itself is about 1 s.
+  // The skipped count is unchanged: a non-`{` line could only ever
+  // have been skipped, never a table row.
   function jsonLinesTable(trimmed, minObjects) {
     const items = [];
     let skipped = 0;
     for (const line of trimmed.split(/\r\n|\r|\n/)) {
       if (!line.trim()) continue;
+      if (!line.trimStart().startsWith("{")) {
+        skipped++;
+        continue;
+      }
       try {
         const value = JSON.parse(line);
         if (isTableRow(value)) items.push(value);
@@ -486,10 +510,25 @@
       // a "choose a file" status. The status style is reset too: a
       // previous failed submit leaves `status warn` behind.
       state.contents = null;
+      state.result = null;
       $("contents").hidden = true;
       $("result").hidden = true;
       $("status").className = "status";
       text($("status"), c.empty);
+      return;
+    }
+    if (isFileTooLarge(file.size)) {
+      // Refused before file.text(): nothing is read, parsed, or posted,
+      // and the previous submission's view is cleared like the empty
+      // submit does, so no stale verdict sits under the refusal.
+      // state.result is cleared too: paintChrome re-renders it on a
+      // language switch, and a hidden-but-set result would resurrect.
+      state.contents = null;
+      state.result = null;
+      $("contents").hidden = true;
+      $("result").hidden = true;
+      $("status").className = "status warn";
+      text($("status"), fill(c.fileTooLarge, { mb: (file.size / 1_000_000).toFixed(1) }));
       return;
     }
     text($("status"), c.loading);
@@ -528,7 +567,7 @@
   }
 
   async function init() {
-    const response = await fetch("/assets/i18n.json?v=8");
+    const response = await fetch("/assets/i18n.json?v=9");
     state.catalog = await response.json();
     paintChrome();
     $("form").addEventListener("submit", submit);
@@ -543,6 +582,6 @@
   // Pure parser functions, exposed for the node parity tests (same
   // pattern as window.ResiliTimeline); the page itself only uses them
   // through submit/renderContents.
-  window.ResiliImport = { parseCsv, parseContents, tableFromObjects, hasHeaderRow, tableFromCsvRows, headerNote, isNumericCell, isValueCell, contentsNotes, truncateCell };
+  window.ResiliImport = { parseCsv, parseContents, tableFromObjects, hasHeaderRow, tableFromCsvRows, headerNote, isNumericCell, isValueCell, contentsNotes, truncateCell, isFileTooLarge };
   init();
 })();
