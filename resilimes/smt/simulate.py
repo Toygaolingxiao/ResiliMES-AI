@@ -32,7 +32,7 @@ import time
 import warnings
 from bisect import bisect_left
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from heapq import heapify as _sched_heapify
 from heapq import heappop as _sched_pop
 from heapq import heappush as _sched_push
@@ -40,6 +40,7 @@ from typing import TYPE_CHECKING, Any
 
 from resilimes.dispatch.constants import HQ_FALLBACK_SEC as HQ_FALLBACK_SEC
 from resilimes.dispatch.constants import SLACK_CANDIDATE_SEC as SLACK_CANDIDATE_SEC
+from resilimes.dispatch.params import ParameterPack, pack_from_env
 from resilimes.kernel.score import dynamic_priority, ped_risk
 from resilimes.priority import class_tier, tiered_key
 from resilimes.smt.dispatch_log import REASON_BATCH_WAIT, GapRecorder
@@ -49,8 +50,6 @@ from resilimes.smt.fab import (
     QTIME_URGENT_MARGIN_SEC,
     RESERVE_MAX_SEC,
     REWORK_SEC,
-    WIP_FLOOR,
-    WIP_PER_TOOL,
     Fab,
     inherited_windows,
     lot_number,
@@ -251,6 +250,11 @@ class RunResult:
     hard_qtime: dict[str, Any] = field(default_factory=dict)
     # The same misses split avoidable / unavoidable (``hard_qtime.miss_class``).
     qtime_miss_class: dict[str, int] = field(default_factory=dict)
+    # Parameter pack that governed this run (Issue #170 §3.1, S1): the pack
+    # id and the content hash of the effective pack (derivations included).
+    # Empty when no pack was recorded (e.g. a hand-built RunResult).
+    params_id: str = ""
+    params_hash: str = ""
 
 
 def rework_ready(moment: float) -> float:
@@ -408,7 +412,12 @@ DEFAULT_R2_FIXES: tuple[int, ...] = (2, 3)
 
 def default_r2_fixes() -> tuple[int, ...]:
     """Q-time r2 fixes used when ``r2_fixes`` is not passed. Fix 1 (shortlist
-    admission) is off by default; RESILIMES_QTIME_FIX1=1 turns it back on."""
+    admission) is off by default; RESILIMES_QTIME_FIX1=1 turns it back on.
+
+    Kept for external callers; the engine itself now reads this rule
+    through ``resilimes.dispatch.params.pack_from_env()`` (same expression),
+    so new code should use the pack instead of this function.
+    """
     if os.environ.get("RESILIMES_QTIME_FIX1", "").strip() == "1":
         return (1, 2, 3)
     return DEFAULT_R2_FIXES
@@ -517,7 +526,8 @@ def make_sim(
     deadline_event: bool = True,
     r2_policy: bool = True,
     r2_fixes: tuple[int, ...] | None = None,
-    replan_sec: float = REPLAN_SEC,
+    replan_sec: float | None = None,
+    params: ParameterPack | None = None,
     plan: PlanningOutput | None = None,
     shift_lead: Any = None,
     plan_wait: str = "position",
@@ -536,11 +546,27 @@ def make_sim(
     ResiliMES-only Q-time r2 dispatch rules (shortlist admission, graded
     urgency, bounded tool reservation); False is the ablation. ``r2_fixes``
     picks which of fixes 1-3 are on (per-fix ablation); unset means
-    ``default_r2_fixes()``: (2, 3), or (1, 2, 3) if RESILIMES_QTIME_FIX1=1. ``replan_sec`` is the
-    re-evaluation tick period for every policy (0 turns the tick off).
+    the pack's ``r2_fixes`` (the default pack applies the
+    ``RESILIMES_QTIME_FIX1`` rule at construction: (2, 3), or (1, 2, 3) if
+    set; an explicit pack's value wins and the environment is not re-read).
+    ``replan_sec`` is the
+    re-evaluation tick period for every policy (0 turns the tick off); unset
+    means the pack's ``replan_sec``.
+    ``params`` is the versioned parameter pack (``resilimes.dispatch.params``,
+    Issue #170 §3.1): None means ``pack_from_env()`` (environment overrides
+    for the pack's fields applied once, at pack construction, and hashed in).
+    An explicit pack is used as-is and the environment does not re-override
+    its fields. An explicit ``r2_fixes`` or ``replan_sec`` that differs from
+    the pack derives a new pack with a fresh hash, as does an explicit
+    ``freeze`` whose limits or switches differ; so behaviour governed by the
+    pack always carries its hash (``RunResult.params_hash``). Behaviour
+    dimensions outside the pack (sched_mode, hard_qtime, fab layout, freeze
+    log path, explicit plan / shift_lead) are not in the hash; see
+    ``resilimes.dispatch.params.OUT_OF_PACK_BEHAVIOUR``.
     ``freeze`` is the frozen dispatch zone and tick log
-    (``resilimes.smt.freeze``); unset reads RESILIMES_SCHED_FREEZE and friends
-    from the environment, default off. ``layout`` is the multi-building
+    (``resilimes.smt.freeze``); unset builds it from the pack's freeze fields
+    plus the environment log path, default off.
+    ``layout`` is the multi-building
     transport layout (``resilimes.smt.layout``): False off (one building, as
     main), True the example two-building layout, or a ``FabLayout``; unset
     reads RESILIMES_FAB_LAYOUT, default off. ``hard_qtime`` gates CQT origin
@@ -596,6 +622,22 @@ def make_sim(
             hot_due=hot_due,
             focus_down_until=focus_down_until,
         )
+    # The freeze environment is read once here: pack_from_env() takes the
+    # same FreezeConfig, so the pack and the freeze switches cannot disagree
+    # about one make_sim call.
+    env_freeze = FreezeConfig.from_env()
+    if params is None:
+        params = pack_from_env(freeze_cfg=env_freeze)
+    if freeze is None:
+        # Freeze limits and switches come from the pack; only the log path
+        # still comes from the environment (it is not a pack field).
+        freeze = replace(
+            env_freeze,
+            enabled=params.freeze_enabled,
+            max_lots=params.freeze_lots,
+            max_sec=params.freeze_sec,
+            track=params.freeze_track,
+        )
     sim = _Sim(
         fab,
         policy=policy,
@@ -617,12 +659,13 @@ def make_sim(
         r2_policy=r2_policy,
         r2_fixes=r2_fixes,
         replan_sec=replan_sec,
+        params=params,
         plan=plan,
         shift_lead=shift_lead,
         plan_wait=plan_wait,
         lot_log=lot_log,
         faults=faults,
-        freeze=FreezeConfig.from_env() if freeze is None else freeze,
+        freeze=freeze,
         layout=resolve(layout),
         hard_qtime=hard_qtime,
         gap_recorder=gap_recorder,
@@ -696,7 +739,8 @@ class _Sim:
         deadline_event: bool = True,
         r2_policy: bool = True,
         r2_fixes: tuple[int, ...] | None = None,
-        replan_sec: float = REPLAN_SEC,
+        replan_sec: float | None = None,
+        params: ParameterPack | None = None,
         plan: PlanningOutput | None = None,
         shift_lead: Any = None,
         plan_wait: str = "position",
@@ -742,14 +786,45 @@ class _Sim:
         )
         self.faults = faults
         self.r2 = r2_policy and policy == "resilimes"
-        if r2_fixes is None:
-            r2_fixes = default_r2_fixes()
+        # Parameter pack (Issue #170 §3.1, S1): the single source for every
+        # tunable threshold below. None means pack_from_env(); an explicit
+        # r2_fixes / replan_sec that differs from the pack derives a new
+        # pack, so the effective behaviour always carries its hash.
+        if params is None:
+            params = pack_from_env()
+        if r2_fixes is not None and tuple(r2_fixes) != params.r2_fixes:
+            params = params.with_updates(r2_fixes=tuple(r2_fixes))
+        if replan_sec is None:
+            # Unset means the pack's value: an explicit pack must never be
+            # silently overridden by a default tick period.
+            replan_sec = params.replan_sec
+        elif replan_sec != params.replan_sec:
+            params = params.with_updates(replan_sec=replan_sec)
+        if freeze is not None and (
+            freeze.max_lots != params.freeze_lots
+            or freeze.max_sec != params.freeze_sec
+            or freeze.enabled != params.freeze_enabled
+            or freeze.track != params.freeze_track
+        ):
+            # An explicit FreezeConfig is a behaviour override like an
+            # explicit r2_fixes: record it in the pack so the hash follows.
+            # The log path is not a pack field and stays out of the hash.
+            params = params.with_updates(
+                freeze_lots=freeze.max_lots,
+                freeze_sec=freeze.max_sec,
+                freeze_enabled=freeze.enabled,
+                freeze_track=freeze.track,
+            )
+        self.params = params
+        # Normalized pack values are authoritative from here on: the pack
+        # is the single source for the tick period and the fix set.
+        r2_fixes = params.r2_fixes
         # Per-fix switches: 1 shortlist admission, 2 dynamic risk order,
         # 3 bounded tool reservation.
         self.fix1 = self.r2 and 1 in r2_fixes
         self.fix2 = self.r2 and 2 in r2_fixes
         self.fix3 = self.r2 and 3 in r2_fixes
-        self.replan_sec = replan_sec
+        self.replan_sec = params.replan_sec
         self.record = record
         self.transport = transport
         self.events: list[tuple[Any, ...]] = []
@@ -825,7 +900,10 @@ class _Sim:
         self.bar_until = 12 * 3600.0 if bar_until is None else bar_until
         self.bar_cap = 2400 if self.bar_until > 12 * 3600.0 else 400
         self.downstream = _downstream(fab, fab.focus_family)
-        self.threshold = [max(WIP_FLOOR, WIP_PER_TOOL * item.tools) for item in fab.families]
+        self.threshold = [
+            max(self.params.wip_floor, self.params.wip_per_tool * item.tools)
+            for item in fab.families
+        ]
         self.bins = int(horizon // _BIN_SEC) + 1 if trace else 0
         self.occupancy = [[0.0] * self.bins for _ in fab.families] if trace else []
         self.focus_bars: list[dict[str, float | str]] = []
@@ -2801,4 +2879,6 @@ class _Sim:
             sched_stale_detail=dict(sorted(self.stale_detail.items())),
             sched_build_p95_ms=round(_percentile(self.sched_samples, 95) * 1000.0, 4),
             sched_build_total_s=round(sum(self.sched_samples), 4),
+            params_id=self.params.pack_id,
+            params_hash=self.params.content_hash(),
         )
