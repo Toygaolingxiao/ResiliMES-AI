@@ -14,6 +14,7 @@ from resilimes.dispatch import (
     rank_from_snapshot,
     select_lots,
 )
+from resilimes.dispatch.params import default_pack
 from resilimes.priority import tiered_key
 
 
@@ -28,6 +29,7 @@ def _fake_sim(**overrides: Any) -> Any:
         "policy": "fifo",
         "depth": [0],
         "threshold": [8],
+        "params": default_pack(),
         "samples": [],
         "busy_samples": [],
         "_sample": lambda t0, nonempty: None,
