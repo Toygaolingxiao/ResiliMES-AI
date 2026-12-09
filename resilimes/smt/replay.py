@@ -18,14 +18,13 @@ from collections import OrderedDict
 from dataclasses import dataclass, field
 from typing import Any
 
+from resilimes.dispatch.params import default_pack
 from resilimes.kernel.score import ped_risk, tiered_key
 from resilimes.smt.fab import (
     BATCH_MAX_WAIT_SEC,
     HOT_BATCH_WAIT_SEC,
     LITHO_MTTR_MIN,
     REWORK_SEC,
-    WIP_FLOOR,
-    WIP_PER_TOOL,
     Fab,
     load_fab,
 )
@@ -289,7 +288,15 @@ def _index(rp: Replay) -> None:
     rp.lot_qwins = [[] for _ in range(n_lots)]
     rp.lot_index = {name: index for index, name in enumerate(fab.lot_id)}
     rp.tool_index = {name: index for index, name in enumerate(fab.tool_name)}
-    rp.threshold = [max(WIP_FLOOR, WIP_PER_TOOL * item.tools) for item in fab.families]
+    # The WIP threshold is the dispatcher's over-cap line: read it from
+    # the parameter pack (Issue #170 S1/S2), the same source _Sim uses.
+    # The pack's wip fields are not env-overridable, so this equals the
+    # threshold of every run build_replay can produce (its runs go
+    # through pack_from_env, which never overrides the wip fields); a
+    # replay of a run built with an explicitly different pack is not
+    # covered by that equality.
+    pack = default_pack()
+    rp.threshold = [max(pack.wip_floor, pack.wip_per_tool * item.tools) for item in fab.families]
     for route in fab.routes:
         for index, cap in enumerate(route.batch_max):
             if cap > 0:
