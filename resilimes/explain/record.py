@@ -10,6 +10,7 @@ A *visit* is one queue entry of one lot at one step: ready -> start -> leave.
 from __future__ import annotations
 
 import bisect
+import math
 from dataclasses import asdict, dataclass, field
 from typing import Any
 
@@ -214,6 +215,167 @@ class DispatchRecord:
         out = asdict(self)
         out["lots"] = list(self.lots)
         return out
+
+
+# ---- dispatch gate pipeline (Issue #170 S2) ---------------------------------------------
+# The named gates of ``resilimes.dispatch.select.select_lots``, in code
+# order. A gate's count in a DecisionRecord is the number of candidates it
+# stopped during that one decision. The order is the pipeline order; the
+# names are part of the record format. The gate ids are one dimension of a
+# decision; the nine deviation causes of ``_Sim.deviation`` (qtime_urgent,
+# batch_ready, setup, not_arrived, ineligible, tool_down, pm, hold,
+# schedule_stale) are another, orthogonal one — the two vocabularies are
+# never mixed into one enum.
+GATE_FREEZE = "G0_freeze"  # frozen-zone filter (fz.free_for)
+GATE_READY = "G1_ready"  # lots whose ready time is still ahead
+GATE_CANDIDATE_CAP = "G2_candidate_cap"  # cap, net of slack rescue + Q-time shortlist
+GATE_PM_AVOIDANCE = "G3_pm_avoidance"  # start would overrun the next PM window
+GATE_QTIME = "G4_qtime_gate"  # hard Q-time admission refused (incl. joint batch admission)
+GATE_DOWNSTREAM = "G5_downstream"  # downstream step not open in time
+GATE_ARBITRATION = "G6_arbitration"  # feasible but not picked (batch/single choice)
+GATE_QTIME_OVERRIDE = "G7_qtime_override"  # Q-time urgency displaced the plain winner
+
+GATE_ORDER = (
+    GATE_FREEZE,
+    GATE_READY,
+    GATE_CANDIDATE_CAP,
+    GATE_PM_AVOIDANCE,
+    GATE_QTIME,
+    GATE_DOWNSTREAM,
+    GATE_ARBITRATION,
+    GATE_QTIME_OVERRIDE,
+)
+
+
+def _json_safe(value: Any) -> Any:
+    """Map non-finite floats to None so the payload is strict JSON.
+
+    The live rank and the fix-2 risk use ``math.inf`` as a real value
+    (a lot with no slack left); ``Infinity`` literals are not valid JSON,
+    so the JSON form writes None where the dataclass holds an infinite
+    float. Finite values pass through untouched.
+    """
+    if isinstance(value, float):
+        return value if math.isfinite(value) else None
+    if isinstance(value, dict):
+        return {key: _json_safe(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_json_safe(item) for item in value]
+    return value
+
+
+@dataclass
+class DecisionRecord:
+    """One dispatch decision, recorded when it was made (Issue #170 S2).
+
+    Written by ``select_lots`` through ``resilimes.smt.dispatch_log``'s
+    ``DecisionRecorder``. Where a ``DispatchRecord`` explains one refused
+    start, a ``DecisionRecord`` explains one whole decision — from the
+    winner's side. It carries the chosen lot's own rank key (``rank``)
+    and explanatory ``parts``, the funnel of candidates through the named
+    gates (``gates`` counts plus the ``pool_size`` / ``candidates_size`` /
+    ``feasible_size`` checkpoints), the gap-reason counts emitted during
+    the decision (``reasons``), and the Q-time urgent override
+    (``override``) when it fired. It does NOT carry the losing lots'
+    identities or keys: "why the winner won" is answerable only as "the
+    winner's own key and parts, and how many candidates each gate
+    stopped" — per-lot attribution for a lot that was refused stays with
+    ``DispatchRecord``.
+
+    Scope limits, stated plainly:
+
+    * One record per ``select_lots`` call. With the freezer enabled,
+      ``Freezer.choose`` also starts lots on its own paths (frozen head,
+      rescue) without a ``select_lots`` decision — those starts have no
+      record — and it may supersede a recorded decision, so under freeze
+      a record is the dispatcher's decision, not a guaranteed start.
+    * ``parts`` is NOT a decomposition of ``rank`` and the rank cannot be
+      recomputed from it. ``parts`` starts from ``Priority.parts`` (the
+      tiered view: order class, slack, setup, PED) and adds live-only
+      values the priority view does not model (plan band/rank, the fix-2
+      risk pair). Two leading components of the live rank have no named
+      part at all: the hard-Q-time expedite prefix and, under resilimes,
+      the urgency-band-plus-lead-bias head of the rank key. Read ``rank``
+      itself for the key that actually won.
+    * ``parts["slack_sec"]`` is the due-date slack of the priority view;
+      ``parts["least_slack_sec"]`` is the tightest open Q-time window's
+      slack (fix 2) — different quantities that can differ by orders of
+      magnitude. ``parts["plan_band_index"]`` is the sim's numeric plan
+      band (``_Sim.plan_band``), not the band *name* ``Priority.parts``
+      calls ``plan_band`` on its plan path. ``parts["setup_sec"]`` is
+      ``piece_seconds - route cycle`` at the decision moment (it includes
+      the faults setup extra when faults are on); the setup term inside
+      the tiered rank key is ``setup_seconds`` without that extra.
+    * The funnel closes exactly: ``candidates_size == pool_size - G0 -
+      G1 - G2 + batch_extras + force_fill`` (the last two hand candidates
+      back after G2 and live in ``gate_detail[G2]``), and
+      ``feasible_size == len(chosen) + joint_trimmed + G6 + batch_waited``
+      with ``joint_trimmed`` in ``gate_detail[G4]`` and ``batch_waited``
+      in ``gate_detail[G6]`` (a batch still filling: no arbitration
+      happens, G6 is 0, and the feasible lots are the waited ones).
+    * A gate count of 0 means either "in play, stopped nobody" or "not
+      in play in this configuration"; ``gates_inactive`` says which gates
+      were not in play for this decision (G0 without an enabled freezer,
+      G3 with no PM window ahead on this tool, G4 without the hard
+      Q-time layer, G5/G7 outside the resilimes policy).
+    * ``reasons`` counts gap-recorder ``record()`` calls per reason code
+      during this decision (the same call-count basis as
+      ``GapRecorder.totals``), NOT coalesced episodes; the per-lot
+      records are the ``DispatchRecord`` list. ``reason`` is the batch
+      start reason string, not a ``DISPATCH_REASONS`` code.
+
+    The deviation dimension (Issue #176 §3.6 puts 偏离原因 inside this
+    record's contract): ``sched_head`` is the schedule head lot
+    ``_Sim.deviation`` would compare this start against, read at decision
+    time (None when no plan is in play, -1 when a schedule exists but no
+    head is currently valid), and ``sched_follow`` says whether that head
+    is among the chosen lots. ``deviation_reason`` is filled in later by
+    ``_Sim.deviation`` itself — the classification is made there, from
+    the live state at the start, with its nine fixed causes, never from
+    the branch that chose (docs/ARCHITECTURE_LAYERS.md §4). It stays None
+    when the start followed the head, when the deviation check did not
+    run for the start, or when no matching decision record was found.
+
+    Pure observation, like the gap recorder: recording never feeds a
+    decision, and a recorder failure never breaks the run (the failed
+    record is counted in ``DecisionRecorder.dropped`` instead). Every
+    field after ``policy`` has a default so a payload written before a
+    field existed still constructs.
+    """
+
+    tool: int  # the tool the decision was for
+    family: int
+    t: float  # decision time, seconds after the snapshot
+    policy: str
+    chosen: tuple[int, ...] = ()  # lots this decision chose (may be empty)
+    wake: float | None = None  # when an empty decision is re-evaluated, if known
+    reason: str = ""  # batch start reason ("" for singles / empty decisions)
+    rank: tuple[float, ...] | None = None  # winning rank key of chosen[0]
+    parts: dict[str, Any] = field(default_factory=dict)  # Priority.parts of chosen[0] + live extras
+    step: int | None = None  # route step of chosen[0] at the decision
+    gates: dict[str, int] = field(default_factory=dict)  # gate id -> candidates stopped
+    gate_detail: dict[str, dict[str, int]] = field(default_factory=dict)  # per-gate sub-counts
+    gates_inactive: tuple[str, ...] = ()  # gates not in play for this decision
+    reasons: dict[str, int] = field(default_factory=dict)  # DISPATCH_REASONS -> records emitted
+    override: tuple[int, int, float, float] | None = None  # (lead, plain, remaining, need)
+    sched_head: int | None = None  # ScheduleContract head lot at decision time (-1: none valid)
+    sched_follow: bool | None = None  # whether sched_head is among the chosen lots
+    deviation_reason: str | None = None  # filled by _Sim.deviation (one of its nine causes)
+    pool_size: int = 0  # candidates entering G0
+    candidates_size: int = 0  # candidates entering the feasibility loop
+    feasible_size: int = 0  # candidates that passed G3/G4/G5
+
+    def to_json(self) -> dict[str, Any]:
+        out = asdict(self)
+        out["chosen"] = list(self.chosen)
+        out["rank"] = list(self.rank) if self.rank is not None else None
+        out["override"] = list(self.override) if self.override is not None else None
+        out["gates_inactive"] = list(self.gates_inactive)
+        parts = dict(self.parts)
+        if isinstance(parts.get("tiered"), tuple):
+            parts["tiered"] = list(parts["tiered"])
+        out["parts"] = parts
+        return _json_safe(out)
 
 
 # ---- one recorded run -------------------------------------------------------------------
