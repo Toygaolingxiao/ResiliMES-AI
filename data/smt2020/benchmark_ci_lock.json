@@ -1,7 +1,7 @@
 {
   "provenance": {
-    "generated_at": "2026-12-06T06:51:36Z",
-    "git_sha": "42ab6bc6ad8e6437dde847a4aae40baec548f46b",
+    "generated_at": "2026-12-09T04:36:21Z",
+    "git_sha": "2e8dd0646a3168500a41bfb0e36ea337d2eee504",
     "horizon_h": 48.0,
     "seeds": [
       1,
@@ -11,6 +11,8 @@
     "policy": "resilimes",
     "sched_mode": "plan (ambient; RESILIMES_SCHED_MODE unset)",
     "hard_qtime": "default on",
+    "params_id": "params/v1",
+    "params_hash": "sha256:f45e8fc747a84f996cc890ff76011a8c749e5a7ecffe5587a6d830dd0231e376",
     "data_sha256": {
       "tool.txt.1l": "a7a5339dc55962cd37e87637c35c65917b9c20442b517ac0226bc6280d614e96",
       "WIP.txt": "5175dc5c17acc53bf599be99922576738ef621407062200027f0b16d7da07035",
@@ -43,6 +45,8 @@
       "seed": 1,
       "plan_used": true,
       "hard_qtime": true,
+      "params_id": "params/v1",
+      "params_hash": "sha256:f45e8fc747a84f996cc890ff76011a8c749e5a7ecffe5587a6d830dd0231e376",
       "on_time_pct": 37.5,
       "due_in_horizon": 56,
       "already_late": 10,
@@ -56,6 +60,8 @@
       "seed": 2,
       "plan_used": true,
       "hard_qtime": true,
+      "params_id": "params/v1",
+      "params_hash": "sha256:f45e8fc747a84f996cc890ff76011a8c749e5a7ecffe5587a6d830dd0231e376",
       "on_time_pct": 35.71,
       "due_in_horizon": 56,
       "already_late": 10,
@@ -69,6 +75,8 @@
       "seed": 3,
       "plan_used": true,
       "hard_qtime": true,
+      "params_id": "params/v1",
+      "params_hash": "sha256:f45e8fc747a84f996cc890ff76011a8c749e5a7ecffe5587a6d830dd0231e376",
       "on_time_pct": 53.57,
       "due_in_horizon": 56,
       "already_late": 10,

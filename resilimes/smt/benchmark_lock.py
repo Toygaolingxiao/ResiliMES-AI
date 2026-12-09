@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import Any
 
 from resilimes.config import ROOT
+from resilimes.dispatch.params import default_pack
 
 LOCK_PATH = ROOT / "data" / "smt2020" / "benchmark_ci_lock.json"
 BENCH_JSON = ROOT / "data" / "smt2020" / "benchmark.json"
@@ -83,6 +84,15 @@ def data_hashes() -> dict[str, str]:
 
 
 def provenance(*, refrozen: list[str] | None = None) -> dict[str, Any]:
+    """Provenance for a lock / benchmark (re)generation.
+
+    ``params_id`` / ``params_hash`` name the *default* pack. That is only
+    truthful because lock rows are default-pack runs by construction:
+    ``_run_published`` cleans every dispatch-affecting environment variable
+    before running (see ``_clean_lock_env``), and ``write_lock`` refuses
+    rows whose ``params_hash`` differs. A lock file regenerated any other
+    way must preserve that invariant.
+    """
     return {
         "generated_at": datetime.now(UTC).replace(microsecond=0).isoformat().replace("+00:00", "Z"),
         "git_sha": _git_sha(),
@@ -91,15 +101,40 @@ def provenance(*, refrozen: list[str] | None = None) -> dict[str, Any]:
         "policy": CI_POLICY,
         "sched_mode": "plan (ambient; RESILIMES_SCHED_MODE unset)",
         "hard_qtime": "default on",
+        "params_id": default_pack().pack_id,
+        "params_hash": default_pack().content_hash(),
         "data_sha256": data_hashes(),
         "refrozen_sections": list(refrozen or []),
         "issue": "https://github.com/Toygaolingxiao/ResiliMES-AI/issues/105",
     }
 
 
+def _clean_lock_env() -> None:
+    """Remove every environment variable that changes dispatch behaviour.
+
+    Lock rows must be default-pack runs, so the generating process may not
+    inherit a caller's pack overrides (FIX1 / freeze), mode switches
+    (sched mode, hard Q-time, fab layout) or log switches. Called inside the
+    worker process by ``_run_published``; unit-tested directly.
+    """
+    for name in (
+        "RESILIMES_QTIME_FIX1",
+        "RESILIMES_FREEZE_LOTS",
+        "RESILIMES_FREEZE_MIN",
+        "RESILIMES_SCHED_FREEZE",
+        "RESILIMES_SCHED_TRACK",
+        "RESILIMES_TICK_LOG",
+        "RESILIMES_HARD_QTIME",
+        "RESILIMES_FAB_LAYOUT",
+        "RESILIMES_GAP_LOG",
+        "RESILIMES_SCHED_MODE",
+    ):
+        os.environ.pop(name, None)
+
+
 def _run_published(policy: str, seed: int) -> Any:
     """One published-dues 48 h run (ambient plan+hard). Top-level for Windows spawn."""
-    os.environ.pop("RESILIMES_SCHED_MODE", None)
+    _clean_lock_env()
     from resilimes.smt.fab import load_fab
     from resilimes.smt.scenarios import STUDY_HORIZON_SEC
     from resilimes.smt.simulate import pm_windows, run_policy, sample_downs
@@ -126,6 +161,10 @@ def _one_seed(seed: int) -> dict[str, Any]:
         "seed": seed,
         "plan_used": bool(result.plan_used),
         "hard_qtime": bool(result.hard_qtime),
+        # The pack that actually produced this row; write_lock refuses rows
+        # whose hash differs from the provenance hash.
+        "params_id": result.params_id,
+        "params_hash": result.params_hash,
     }
     for key in LOCK_KEYS:
         value = getattr(result, key)
@@ -140,6 +179,8 @@ def measure_steady_public(policy: str, seed: int) -> dict[str, Any]:
 
     result = _run_published(policy, seed)
     row: dict[str, Any] = {key: getattr(result, key) for key in ("seed", *_KEYS)}
+    row["params_id"] = result.params_id
+    row["params_hash"] = result.params_hash
     row["batch_reasons"] = dict(result.batch_reasons)
     row["class_wait_min"] = dict(result.class_wait_min)
     row["qtime_override_displaced"] = dict(result.qtime_override_displaced)
@@ -157,8 +198,21 @@ def measure_lock_seeds(seeds: tuple[int, ...] = CI_SEEDS, workers: int = 3) -> l
 
 
 def write_lock(rows: list[dict[str, Any]], *, refrozen: list[str] | None = None) -> dict[str, Any]:
+    """Write the CI lock file. Refuses rows that are not default-pack runs:
+    every row must carry the provenance pack hash, so a lock file can never
+    certify one pack for rows another pack produced.
+    """
+    prov = provenance(refrozen=refrozen)
+    for row in rows:
+        if "params_hash" not in row:
+            raise ValueError(f"seed {row.get('seed')}: row carries no params_hash")
+        if row["params_hash"] != prov["params_hash"]:
+            raise ValueError(
+                f"seed {row.get('seed')}: row params_hash {row['params_hash']!r} "
+                f"!= provenance params_hash {prov['params_hash']!r}"
+            )
     payload = {
-        "provenance": provenance(refrozen=refrozen),
+        "provenance": prov,
         "seeds": rows,
     }
     LOCK_PATH.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
@@ -177,5 +231,10 @@ def assert_rows_match_lock(rows: list[dict[str, Any]], lock: dict[str, Any]) -> 
         want = expected[seed]
         assert row["plan_used"] is True, f"seed {seed}: expected plan_used"
         assert row["hard_qtime"] is True, f"seed {seed}: expected hard_qtime"
+        if "params_hash" in want:
+            assert row.get("params_hash") == want["params_hash"], (
+                f"seed {seed} params_hash: live={row.get('params_hash')!r} "
+                f"lock={want['params_hash']!r}"
+            )
         for key in LOCK_KEYS:
             assert row[key] == want[key], f"seed {seed} {key}: live={row[key]!r} lock={want[key]!r}"

@@ -23,6 +23,11 @@ def test_published_dues_resilimes_matches_ci_lock(
 ) -> None:
     monkeypatch.delenv("RESILIMES_SCHED_MODE", raising=False)
     monkeypatch.delenv("RESILIMES_HARD_QTIME", raising=False)
+    monkeypatch.delenv("RESILIMES_QTIME_FIX1", raising=False)
+    monkeypatch.delenv("RESILIMES_FREEZE_LOTS", raising=False)
+    monkeypatch.delenv("RESILIMES_FREEZE_MIN", raising=False)
+    monkeypatch.delenv("RESILIMES_SCHED_FREEZE", raising=False)
+    monkeypatch.delenv("RESILIMES_SCHED_TRACK", raising=False)
 
     lock = load_lock()
     assert [int(row["seed"]) for row in lock["seeds"]] == list(CI_SEEDS)

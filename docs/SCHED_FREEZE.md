@@ -11,7 +11,7 @@ tool's in-process lot and its next lots, within a fixed time or count, were
 FIXED to that tool, so a lot that was already sent to a tool's port was not
 transported a second time just because a later re-plan picked another tool.
 
-At every scheduling tick (`REPLAN_SEC` = 300 s) each tool keeps the lot it is
+At every scheduling tick (pack `replan_sec` = 300 s) each tool keeps the lot it is
 processing plus its next loads, up to `max_lots` loads or `max_sec` of planned
 start time, whichever comes first, fixed to that tool. Lots outside the zone
 are re-planned at every tick and dispatched exactly as on main.
@@ -24,7 +24,7 @@ was tried in the study. A batch counts as one load.
 
 Per tool family, tools come free in order (now, end of the running piece, end
 of a PM; a down tool or a tool holding a fix-3 reservation takes nothing). A
-zone slot takes, among the first `LOOKAHEAD` feasible lots ready by then, the
+zone slot takes, among the first `candidate_cap` feasible lots ready by then, the
 one the policy's own per-tool rank puts first (so ResiliMES stays setup-aware
 and EDD stays EDD); later (non-frozen) slots take the first feasible lot of the
 family's cheap order. Feasible = tool eligible and the piece finishes before
