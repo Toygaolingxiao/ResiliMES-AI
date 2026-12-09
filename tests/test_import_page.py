@@ -35,11 +35,54 @@ IMPORT_DRIVER = r"""
 const fs = require("fs");
 const vm = require("vm");
 const src = fs.readFileSync(process.argv[2], "utf-8");
+// Minimal DOM for the submit() behaviour test below: every id returns
+// the same stub element; the form and the language buttons capture their
+// listeners so the test can invoke submit and a language switch; fetch
+// records calls and serves the catalogue plus a canned verdict.
+function makeEl() {
+  return {
+    hidden: false, className: "", textContent: "", children: [],
+    appendChild(c) { this.children.push(c); return c; },
+    append(...cs) { this.children.push(...cs); },
+    replaceChildren(...cs) { this.children = [...cs]; },
+    setAttribute() {},
+    addEventListener(type, fn) { (this._listeners = this._listeners || {})[type] = fn; },
+    getAttribute(name) { return (this._attrs && this._attrs[name]) || null; },
+  };
+}
+const els = {};
+const formEl = makeEl();
+const langButtons = ["ja", "zh", "en"].map((lang) => {
+  const b = makeEl();
+  b._attrs = { "data-lang": lang };
+  return b;
+});
+const fetchCalls = [];
+let fileTextCalls = 0;
+let currentFile = null;
+const fileInput = makeEl();
+Object.defineProperty(fileInput, "files", { get: () => (currentFile ? [currentFile] : []) });
+const catalog = { ja: { import: { title: "T", lead: "L", format: "F", file: "Fi", submit: "S", back: "B", link: "I", empty: "E", fileTooLarge: "TOO BIG {mb} MB", contentsColumn: "Column {n}", contentsTitle: "CT", contentsMeta: "{name}", contentsUnparsed: "U", contentsHeaderNote: "H", contentsNoHeaderNote: "N", loading: "...", error: "ERR {msg}" }, report: {}, timeline: {} }, en: { import: {}, report: {}, timeline: {} }, zh: { import: {}, report: {}, timeline: {} } };
 const sandbox = {
   window: {},
-  document: { getElementById: () => null, querySelector: () => null, querySelectorAll: () => [], documentElement: {} },
+  document: {
+    getElementById: (id) => {
+      if (id === "form") return formEl;
+      if (id === "file") return fileInput;
+      return (els[id] = els[id] || makeEl());
+    },
+    querySelector: () => makeEl(),
+    querySelectorAll: (sel) => (sel === "[data-lang]" ? langButtons : []),
+    documentElement: {},
+    createElement: (tag) => { const e = makeEl(); e.tagName = tag; return e; },
+  },
   localStorage: { getItem: () => null, setItem: () => {} },
-  fetch: () => new Promise(() => {}),
+  fetch: (url) => {
+    fetchCalls.push(String(url));
+    if (String(url).includes("i18n.json")) return Promise.resolve({ json: async () => catalog });
+    if (String(url).includes("/api/explain/import")) return Promise.resolve({ ok: true, status: 200, json: async () => ({ ceiling: "unknown", missing: [], unrecognised: [], report: null }) });
+    return Promise.resolve({ ok: false, status: 404, json: async () => ({}) });
+  },
   console,
 };
 vm.createContext(sandbox);
@@ -349,7 +392,71 @@ check("121 code points are cut to 120 plus an ellipsis",
 check("a surrogate pair at the cut stays whole",
   F.truncateCell("a".repeat(119) + "\u{1F600}" + "b") === "a".repeat(119) + "\u{1F600}" + "…"
     && Array.from(F.truncateCell("a".repeat(119) + "\u{1F600}" + "b")).length === 121);
-console.log(JSON.stringify({ failures }));
+// File-size gate: 2,000,000 bytes, the conservative equivalent of the
+// server's 2,000,000-character ImportBody.text limit (in UTF-8 every
+// character is at least one byte). The boundary is strict: exactly
+// 2,000,000 bytes is accepted, one byte more is not.
+check("exactly 2,000,000 bytes is not too large",
+  F.isFileTooLarge(2_000_000) === false);
+check("one byte over 2,000,000 is too large",
+  F.isFileTooLarge(2_000_001) === true);
+check("empty and small files are not too large",
+  F.isFileTooLarge(0) === false && F.isFileTooLarge(1024) === false);
+// jsonLinesTable only ever parses lines starting with `{`: a CSV file
+// reaches it first, and a quoted field can hold millions of newlines —
+// trying JSON.parse on each of those lines cost about 11µs apiece
+// (about 27 s for a 5 MB file). The skipped count is unchanged: a
+// non-`{` line could only ever have been skipped, never a table row.
+check("non-object lines are skipped and counted without a parse attempt",
+  (() => { const t = F.parseContents('{"a":1}\n42\n"str"\n[1,2]\nplain\n{"a":2}\n');
+    return t && t.total === 2 && t.skipped === 4 && eq(t.rows, [["1"], ["2"]]); })());
+check("an object line with leading whitespace still parses",
+  (() => { const t = F.parseContents('  {"a":1}\n{"a":2}\n'); return t && t.total === 2 && (t.skipped || 0) === 0; })());
+check("a quoted field holding many newlines still parses as one cell",
+  (() => {
+    const text = 'lot,note\nLOT-1,"' + 'x\n'.repeat(2000) + '"\nLOT-2,ok\n';
+    const t = F.parseContents(text);
+    return t && t.total === 3 && t.rows[1][1].split('\n').length - 1 === 2000;
+  })());
+
+// submit() behaviour: the size gate must be wired into submit, not only
+// defined as a pure function — deleting the `return` in the gate used
+// to leave every test green. Runs async after the sync checks above;
+// the report prints when it settles.
+const submitBehaviour = (async () => {
+  const tick = () => new Promise((r) => setTimeout(r, 0));
+  await tick(); await tick(); await tick();
+  const submit = formEl._listeners && formEl._listeners.submit;
+  check("submit listener is attached by init", typeof submit === "function");
+  if (typeof submit !== "function") return;
+  const event = { preventDefault() {} };
+  const posts = () => fetchCalls.filter((u) => u.includes("/api/explain/import")).length;
+  // A small file goes through: read once, POSTed once, verdict shown.
+  currentFile = { name: "small.csv", size: 100, text: async () => { fileTextCalls++; return "a,b\n1,2\n"; } };
+  await submit(event);
+  await tick(); await tick();
+  check("small file is read once", fileTextCalls === 1, fileTextCalls);
+  check("small file is POSTed once", posts() === 1, posts());
+  check("small file shows its verdict", els.result.hidden === false, els.result.hidden);
+  // An oversize file is refused before any read or POST.
+  const readsBefore = fileTextCalls;
+  currentFile = { name: "big.csv", size: 2_000_001, text: async () => { fileTextCalls++; return "x"; } };
+  await submit(event);
+  await tick(); await tick();
+  check("oversize file is never read", fileTextCalls === readsBefore, fileTextCalls);
+  check("oversize file is never POSTed", posts() === 1, posts());
+  check("oversize file shows the refusal", els.status.textContent.includes("TOO BIG"), els.status.textContent);
+  check("oversize file warns", els.status.className.includes("warn"), els.status.className);
+  check("oversize file hides the contents", els.contents.hidden === true, els.contents.hidden);
+  check("oversize file hides the verdict", els.result.hidden === true, els.result.hidden);
+  // A language switch after the refusal must not resurrect the verdict:
+  // paintChrome re-renders a set state.result, so the refusal has to
+  // clear it, not only hide the element.
+  langButtons[1]._listeners.click();
+  await tick(); await tick();
+  check("no stale verdict after a language switch", els.result.hidden === true, els.result.hidden);
+})();
+submitBehaviour.then(() => console.log(JSON.stringify({ failures })));
 """
 
 
@@ -364,7 +471,7 @@ def test_import_page_has_a_contents_section_under_the_result() -> None:
     # origin) would pass. The count pins the reference to exactly one
     # <script> tag: a second copy (e.g. a pasted duplicate with another
     # version) must fail.
-    assert 'src="/assets/product/import/import.js?v=5"' in html
+    assert 'src="/assets/product/import/import.js?v=6"' in html
     assert '/assets/product/import/import.js"' not in html
     assert html.count("/assets/product/import/import.js") == 1
 
@@ -391,6 +498,9 @@ def test_import_script_parses_and_renders_the_file() -> None:
         "function renderContents",
         "function contentsNotes",
         "function truncateCell",
+        "function isFileTooLarge",
+        "IMPORT_MAX_FILE_BYTES = 2_000_000",
+        "c.fileTooLarge",
         "window.ResiliImport",
         "contentsTitle",
         "contentsMeta",
@@ -403,6 +513,15 @@ def test_import_script_parses_and_renders_the_file() -> None:
     assert "MAX_SHOWN = 100" in script
     assert "MAX_CELL = 120" in script
     assert "MAX_COLUMNS = 20" in script
+    # The size gate runs before the file is read: refusing after
+    # file.text() would already have paid the read, and refusing after
+    # the POST would have paid the verdict too.
+    assert script.index("isFileTooLarge(file.size)") < script.index("await file.text()")
+    assert script.index("isFileTooLarge(file.size)") < script.index('fetch("/api/explain/import"')
+    # Both branches that hide the verdict (empty submit, oversize
+    # refusal) clear state.result: paintChrome re-renders it on a
+    # language switch, and a hidden-but-set result would resurrect.
+    assert script.count("state.result = null") == 2
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="node is not installed")
@@ -436,6 +555,8 @@ def test_contents_strings_exist_in_every_language() -> None:
         assert "{total}" in section["contentsColumnsNote"]
         assert "{skipped}" in section["contentsSkippedNote"]
         assert section["contentsUnparsed"].strip()
+        assert "{mb}" in section["fileTooLarge"]
+        assert section["fileTooLarge"].strip()
 
 
 def test_import_route_still_serves_the_page() -> None:
@@ -448,4 +569,4 @@ def test_import_route_still_serves_the_page() -> None:
     assert 'id="contents"' in response.text
     # Served page must carry the same versioned script as the file on
     # disk; the disk-only pin above cannot catch a serving-layer drift.
-    assert 'src="/assets/product/import/import.js?v=5"' in response.text
+    assert 'src="/assets/product/import/import.js?v=6"' in response.text
