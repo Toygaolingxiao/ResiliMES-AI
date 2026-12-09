@@ -74,7 +74,12 @@ the record was never edited: timestamps can be rewritten without
 breaking the seal, so an audit that needs trustworthy times must get
 them from another source. There is no book-level seal: ``verify_all()``
 checks each case, but deleting a case or reordering the book is not
-detected.
+detected. Sealing and verification both run the case validators:
+``model_copy`` skips them, so a case assembled that way could otherwise
+carry a self-consistent seal over an illegal history chain. History
+timestamps must not go backwards along the chain, and a ``-00:00``
+offset (RFC 3339 "local offset unknown", not UTC) is rejected wherever
+a timestamp is parsed.
 
 Known limits (not hidden, just not built yet):
 
@@ -124,7 +129,7 @@ from collections.abc import Iterable
 from datetime import UTC, datetime
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
 from resilimes.explain.quality import Rate
 from resilimes.explain.schema import RunRef, canonical_json
@@ -157,6 +162,14 @@ TRANSITIONS: dict[str, tuple[str, ...]] = {
 
 _HASH_RE = re.compile(r"^sha256:[0-9a-f]{64}$")
 _CASE_ID_RE = re.compile(r"^case-(\d+)$")
+# RFC 3339: a "-00:00" offset means the local offset is unknown, not
+# UTC. fromisoformat parses every negative-zero spelling it accepts
+# (-00, -0000, -00:00, -000000, -00:00:00, with any fractional-second
+# suffix, which it drops) as UTC, silently claiming a zone the writer
+# never stated. Match the offset tail structurally: a minus followed
+# by all-zero hour/minute/second components. A genuinely non-zero
+# component (-00:00:30, -00:30) is a real offset and passes.
+_NEGATIVE_ZERO_OFFSET_RE = re.compile(r"-0{2}(?::?0{2}){0,2}(?:\.\d+)?$")
 
 
 def _now_iso() -> str:
@@ -166,7 +179,14 @@ def _now_iso() -> str:
 def _parse_iso(value: str) -> datetime:
     """Parse an ISO 8601 timestamp. Must carry a timezone; naive and
     date-only values are rejected, because string ordering across offsets
-    is not time ordering."""
+    is not time ordering. A ``-00:00`` offset is rejected too: RFC 3339
+    defines it as "local offset unknown", not UTC, and accepting it
+    would silently re-interpret the writer's unknown zone as UTC."""
+    if _NEGATIVE_ZERO_OFFSET_RE.search(value):
+        raise ValueError(
+            "timestamp offset -00:00 means the local offset is unknown "
+            f"(RFC 3339), not UTC, got {value!r}"
+        )
     parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
     if parsed.tzinfo is None:
         raise ValueError(f"timestamp must carry a timezone, got {value!r}")
@@ -177,9 +197,7 @@ def _check_iso(value: str, field: str) -> str:
     try:
         _parse_iso(value)
     except ValueError as err:
-        raise ValueError(
-            f"{field} must be an ISO 8601 timestamp with a timezone, got {value!r}"
-        ) from err
+        raise ValueError(f"{field} is not an acceptable timestamp: {err}") from err
     return value
 
 
@@ -306,7 +324,12 @@ class Case(BaseModel):
         An open case may be stored with no history yet (nothing has moved).
         Any recorded history must start at creation and every later step
         must be one of ``TRANSITIONS``. A chain that is continuous but
-        uses a forbidden edge is still rejected.
+        uses a forbidden edge is still rejected. Timestamps must not go
+        backwards along the chain (equal instants are allowed: two moves
+        can share one stamp). The seal does not cover timestamps, so
+        this guards the chain's relative order only: it does not anchor
+        the chain to ``created_at``, and re-dating every timestamp
+        together still passes — trustworthy times need another source.
         """
         if not self.history:
             if self.status != "open":
@@ -316,6 +339,8 @@ class Case(BaseModel):
         if first.previous is not None or first.status != "open":
             raise ValueError("history must start with the creation event (previous None, open)")
         previous: Status | None = None
+        previous_at: datetime | None = None
+        previous_at_raw = ""
         for event in self.history:
             if event.previous != previous:
                 raise ValueError(
@@ -325,6 +350,14 @@ class Case(BaseModel):
                 raise ValueError(
                     f"history contains an illegal transition {previous} -> {event.status}"
                 )
+            at = _parse_iso(event.at)
+            if previous_at is not None and at < previous_at:
+                raise ValueError(
+                    "history timestamps must not go backwards: "
+                    f"{event.at!r} follows {previous_at_raw!r}"
+                )
+            previous_at = at
+            previous_at_raw = event.at
             previous = event.status
         if self.history[-1].status != self.status:
             raise ValueError(
@@ -357,16 +390,42 @@ class Case(BaseModel):
         return payload
 
     def sealed(self) -> Case:
-        return self.model_copy(
+        """Return a copy carrying the content hash of its body.
+
+        The case is re-validated first. ``model_copy`` does not run
+        validators, so without this step an object assembled that way
+        could be sealed over content the constructor would have
+        rejected (an illegal history chain, an empty title), and the
+        seal would attest to a record that was never legal.
+        """
+        validated = Case.model_validate(self.model_dump(mode="json"))
+        return validated.model_copy(
             update={
                 "content_hash": "sha256:"
-                + hashlib.sha256(canonical_json(self.body()).encode("utf-8")).hexdigest()
+                + hashlib.sha256(canonical_json(validated.body()).encode("utf-8")).hexdigest()
             }
         )
 
     def verify(self) -> bool:
-        return bool(self.content_hash) and self.content_hash == (
-            "sha256:" + hashlib.sha256(canonical_json(self.body()).encode("utf-8")).hexdigest()
+        """True only when the case is well-formed *and* its seal matches.
+
+        The hash alone is not the whole check: an object built with
+        ``model_copy`` can carry a self-consistent hash over illegal
+        content, because no validator ever ran on it. Validation is
+        part of verification, so such an object does not verify even
+        when its hash matches its body.
+        """
+        if not self.content_hash:
+            return False
+        try:
+            validated = Case.model_validate(self.model_dump(mode="json"))
+        except ValidationError:
+            return False
+        # Compare against the validated object's body, as sealed() does:
+        # validation normalizes (text fields are stripped), so hashing
+        # the unvalidated object would bless seals sealed() never mints.
+        return self.content_hash == (
+            "sha256:" + hashlib.sha256(canonical_json(validated.body()).encode("utf-8")).hexdigest()
         )
 
 
@@ -791,7 +850,8 @@ class CaseBook(BaseModel):
         )
 
     def verify_all(self) -> list[str]:
-        """case_ids whose seal no longer matches their content."""
+        """case_ids that fail verification: not well-formed, or the seal
+        no longer matches their content."""
         return [c.case_id for c in self.cases if not c.verify()]
 
     def to_json(self) -> dict[str, Any]:
