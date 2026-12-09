@@ -898,6 +898,7 @@ Times in critic messages are the shift clock (the scenario horizon plus the minu
 | `import.error` | Could not read: {msg} | 无法读取：{msg} | 読み込めませんでした：{msg} |
 | `import.back` | Back to the console | 返回控制台 | コンソールに戻る |
 | `import.empty` | Choose a file. | 请选择文件。 | ファイルを選んでください。 |
+| `import.fileTooLarge` | File is too large ({mb} MB). The limit is 2 MB. Split the file by lot and try again. | 文件过大（{mb} MB），上限为 2 MB。请按 lot 拆分文件后重新导入。 | ファイルが大きすぎます（{mb} MB）。上限は 2 MB です。lot ごとに分けて読み込んでください。 |
 | `import.contentsTitle` | File contents | 文件内容 | ファイルの中身 |
 | `import.contentsMeta` | {name}: showing {shown} of {total} rows | {name}：共 {total} 行，显示前 {shown} 行 | {name}：全 {total} 行中 {shown} 行を表示 |
 | `import.contentsColumnsNote` | Showing the first {shown} of {total} columns. | 只显示前 {shown} 列，共 {total} 列。 | 全 {total} 列中、先頭 {shown} 列を表示。 |
