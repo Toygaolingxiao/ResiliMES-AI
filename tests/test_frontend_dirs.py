@@ -130,12 +130,13 @@ def test_report_css_link_is_versioned_on_both_pages() -> None:
 
 
 def test_i18n_json_fetch_is_versioned_everywhere() -> None:
-    """i18n.json is fetched bare from four scripts; #124 changed its copy
+    """i18n.json is fetched bare from six scripts; #124 changed its copy
     (back copy now reads "Back to the console") without versioning any of
     them, so a returning user can get new JS with stale strings. Same
     defect class as report.css in this increment, fixed in the same pass.
-    Version rule (per-asset counter): v=8 is the verify blurb, which now
-    says to run on this page. v=7 added the run-bar strings.
+    Version rule (per-asset counter): v=9 adds the import fileTooLarge
+    string. v=8 is the verify blurb, which now says to run on this page.
+    v=7 added the run-bar strings.
     """
     for script in (
         "product/import/import.js",
@@ -146,14 +147,15 @@ def test_i18n_json_fetch_is_versioned_everywhere() -> None:
         "shell.js",
     ):
         text = (STATIC / script).read_text(encoding="utf-8")
-        assert '/assets/i18n.json?v=8"' in text
+        assert '/assets/i18n.json?v=9"' in text
         assert '"/assets/i18n.json"' not in text
     client = TestClient(
         create_app(Settings(mode="mock", fab="sample", horizon=HORIZON, scout_signing_secret="x"))
     )
-    served = client.get("/assets/i18n.json?v=8")
+    served = client.get("/assets/i18n.json?v=9")
     assert served.status_code == 200
     assert "Back to the console" in served.text
+    assert "File is too large" in served.text
 
 
 def test_quality_report_page_wiring() -> None:
