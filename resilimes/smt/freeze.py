@@ -52,8 +52,6 @@ import re
 from dataclasses import dataclass
 from typing import IO, TYPE_CHECKING, Any
 
-from resilimes.smt.fab import LOOKAHEAD
-
 if TYPE_CHECKING:
     from resilimes.smt.simulate import _Sim
 
@@ -488,7 +486,7 @@ class Freezer:
 
         Tools come free in order (now, end of the running piece, end of a PM;
         a down or reserved tool takes nothing). A zone slot takes, among the
-        first LOOKAHEAD feasible lots ready by then, the one the policy's own
+        first ``candidate_cap`` feasible lots ready by then, the one the policy's own
         per-tool rank puts first (setup-aware, with the tool's planned recipe);
         later slots take the first feasible lot of the order. Feasible means
         eligible and able to finish before the tool's next PM. The first
@@ -582,7 +580,7 @@ class Freezer:
         Beyond the zone: the first feasible lot of the family order. For a
         zone slot: the policy's own per-tool choice, i.e. the best
         ``rank`` (setup from the recipe the tool will hold then) among the
-        first ``LOOKAHEAD`` feasible lots ready by ``at`` -- the same
+        first ``candidate_cap`` feasible lots ready by ``at`` -- the same
         candidate cap the dispatcher uses.
         """
         sim = self.sim
@@ -599,7 +597,7 @@ class Freezer:
                     return first
             if sim.ready[lot] <= at + 1e-6:
                 candidates.append(lot)
-                if len(candidates) >= LOOKAHEAD:
+                if len(candidates) >= sim.params.candidate_cap:
                     break
         if not candidates:
             return first
