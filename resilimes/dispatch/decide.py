@@ -4,6 +4,11 @@
 P3 services share one return type. Ranking inputs can also be frozen into a
 ``RankSnapshot`` and scored without a live ``_Sim``.
 
+When ``sim.decision_recorder`` is attached, ``select_lots`` additionally
+leaves one ``DecisionRecord`` per call (Issue #170 S2: named gates G0-G7,
+the winner's rank and priority parts, per-decision gap-reason counts, the
+Q-time urgent override); the ``Decision`` return value is unchanged.
+
 ``kernel.dispatch.choose`` remains the small-bay sample path and is not the
 product decide entry.
 """
