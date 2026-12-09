@@ -38,6 +38,9 @@ SKIP = {
     "replan_tick_total_s",
     "sched_freeze",
     "layout",
+    # Parameter-pack provenance (Issue #170 S1): identity, not dispatch output.
+    "params_id",
+    "params_hash",
     # Q-time miss causes and the hard Q-time summary (tests/test_hard_qtime.py).
     "qtime_causes",
     "hard_qtime",
