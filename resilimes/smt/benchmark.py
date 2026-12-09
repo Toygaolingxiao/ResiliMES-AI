@@ -255,6 +255,8 @@ def _sync_ci_lock_from_steady(steady: dict[str, Any]) -> None:
                 "seed": int(item["seed"]),
                 "plan_used": True,
                 "hard_qtime": True,
+                "params_id": item["params_id"],
+                "params_hash": item["params_hash"],
                 **{key: item[key] for key in LOCK_KEYS},
             }
         )
