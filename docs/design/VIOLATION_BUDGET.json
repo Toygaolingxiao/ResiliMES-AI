@@ -7,7 +7,7 @@
   "metrics": {
     "css_hex_outside_token_defs": {
       "budget": 13,
-      "description": "Hex colour literals in *.css property values (lines that are not custom-property definitions)."
+      "description": "Hex colour literals in *.css property values outside custom-property definition segments (a definition exempts only its own segment; later declarations on the same line are counted)."
     },
     "css_rgba_outside_token_defs": {
       "budget": 14,
