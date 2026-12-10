@@ -112,6 +112,36 @@ def count_spacing_line(line: str) -> int:
     return n
 
 
+def count_color_line(line: str) -> tuple[int, int]:
+    """Count (hex, rgba) literals outside token definitions on one line.
+
+    A token definition ("--x: #fff;") is exempt only for its own
+    declaration segment: declarations after it on the same line are
+    counted ("--x: #fff; color: #f00;" counts 1 hex). The earlier
+    whole-line skip let any literal hide behind a leading token
+    definition (candidate 21 R1). Successive token definitions on one
+    line are each exempt for their segment. A definition with no
+    terminating ";" or "}" on the line exempts the rest of the line
+    (its value may continue on the next line — line-level scan, same
+    known limitation as count_spacing_line). Single-line comments are
+    stripped first, matching count_spacing_line.
+    """
+    rest = _COMMENT.sub("", line)
+    while True:
+        match = _TOKEN_DEF.match(rest)
+        if not match:
+            break
+        end = len(rest)
+        for terminator in (";", "}"):
+            idx = rest.find(terminator, match.end())
+            if idx != -1:
+                end = min(end, idx)
+        if end == len(rest):
+            return (0, 0)
+        rest = rest[end + 1 :]
+    return (len(_HEX.findall(rest)), len(_RGBA.findall(rest)))
+
+
 def _skip_token_emit(path: Path) -> bool:
     """Exclude the whole design/ subtree from hex-literal budgets.
 
@@ -139,10 +169,9 @@ def count_violations() -> dict[str, int]:
     css_hex = css_rgba = 0
     for path in _iter_css():
         for line in path.read_text(encoding="utf-8").splitlines():
-            if _TOKEN_DEF.match(line):
-                continue
-            css_hex += len(_HEX.findall(line))
-            css_rgba += len(_RGBA.findall(line))
+            hex_n, rgba_n = count_color_line(line)
+            css_hex += hex_n
+            css_rgba += rgba_n
 
     js_hex = js_rgba = 0
     for path in _iter_js():
