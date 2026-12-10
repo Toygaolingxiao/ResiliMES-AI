@@ -24,6 +24,7 @@ after the current step ends. Same-recipe lots batch together even when their ste
 
 from __future__ import annotations
 
+import contextlib
 import heapq
 import math
 import os
@@ -43,7 +44,7 @@ from resilimes.dispatch.constants import SLACK_CANDIDATE_SEC as SLACK_CANDIDATE_
 from resilimes.dispatch.params import ParameterPack, pack_from_env
 from resilimes.kernel.score import dynamic_priority, ped_risk
 from resilimes.priority import class_tier, tiered_key
-from resilimes.smt.dispatch_log import REASON_BATCH_WAIT, GapRecorder
+from resilimes.smt.dispatch_log import REASON_BATCH_WAIT, DecisionRecorder, GapRecorder
 from resilimes.smt.fab import (
     BATCH_MAX_WAIT_SEC,
     HOT_BATCH_WAIT_SEC,
@@ -539,6 +540,7 @@ def make_sim(
     sched_mode: str | None = None,
     hard_qtime: bool | None = None,
     gap_recorder: GapRecorder | None = None,
+    decision_recorder: DecisionRecorder | None = None,
     force_start_at: dict[tuple[int, int], float] | None = None,
 ) -> _Sim:
     """A ready simulator; ``.run()`` is one run. ``deadline_event`` (all policies) sends an un-started lot to
@@ -584,7 +586,14 @@ def make_sim(
     ``resilimes.smt.dispatch_log.GapRecorder`` the dispatcher feeds at the
     moment it refuses or holds a start (hard Q-time gate, batch fill wait,
     PM avoidance); unset reads RESILIMES_GAP_LOG=1 as "create one", readable
-    afterwards as ``sim.gap_recorder``. ``force_start_at`` (RESEARCH ONLY,
+    afterwards as ``sim.gap_recorder``. ``decision_recorder`` (Issue #170 S2,
+    default None: off and bit-identical) is a
+    ``resilimes.smt.dispatch_log.DecisionRecorder`` that receives one
+    ``DecisionRecord`` per dispatch decision (gate counts G0-G7, the
+    winner's rank and priority parts, the gap-reason counts emitted during
+    the decision, the Q-time urgent override); passing one without a
+    ``gap_recorder`` makes the sim create the gap recorder too, so the reason counts are
+    complete (readable afterwards as ``sim.gap_recorder``). ``force_start_at`` (RESEARCH ONLY,
     default None) maps (lot, step) to the moment from which that lot's
     deliberate wait is overridden, for the gap counterfactual study
     (``scripts/gap_counterfactual.py``). Setting it deliberately BYPASSES
@@ -669,6 +678,7 @@ def make_sim(
         layout=resolve(layout),
         hard_qtime=hard_qtime,
         gap_recorder=gap_recorder,
+        decision_recorder=decision_recorder,
         force_start_at=force_start_at,
     )
     sim.progress = progress
@@ -750,14 +760,24 @@ class _Sim:
         layout: FabLayout | None = None,
         hard_qtime: bool = False,
         gap_recorder: GapRecorder | None = None,
+        decision_recorder: DecisionRecorder | None = None,
         force_start_at: dict[tuple[int, int], float] | None = None,
     ) -> None:
         self.fab = fab
         # AI shift lead hook (off when None): asked at exceptions in tick().
         self.lead = shift_lead
+        # Issue #170 S2: decision records aggregate the gap reasons emitted
+        # during each decision, so a decision recorder without a gap
+        # recorder gets one created here (pure observation either way);
+        # otherwise the reason counts would silently read as zero.
+        if decision_recorder is not None and gap_recorder is None:
+            gap_recorder = GapRecorder()
         # Plan 4 v1.5 dispatch-time gap log (off when None): a read-only
         # sink; recording never feeds a decision (see smt/dispatch_log.py).
         self.gap_recorder = gap_recorder
+        # Issue #170 S2 per-decision records (off when None): a read-only
+        # sink fed by select_lots; recording never feeds a decision.
+        self.decision_recorder = decision_recorder
         # Research-arm gap fill for the counterfactual study (empty = off
         # and bit-identical): (lot, step) -> moment from which the lot's
         # deliberate wait (Q-time gate / batch fill) is overridden.
@@ -2121,6 +2141,16 @@ class _Sim:
             ):
                 cause = "setup"
         self.deviations[cause] = self.deviations.get(cause, 0) + 1
+        if self.decision_recorder is not None:
+            # Issue #170 S2 / #176 §3.6: the DecisionRecord for this start
+            # carries the deviation reason — classified here, from the
+            # live state at the start, not from the choosing branch.
+            # Observation only; a recorder failure never breaks the run.
+            try:
+                self.decision_recorder.attach_deviation(tool, started, cause)
+            except Exception:
+                with contextlib.suppress(Exception):
+                    self.decision_recorder.dropped += 1
         if cause == "schedule_stale":
             detail = self.stale_where(tool, fam, lead)
             self.stale_detail[detail] = self.stale_detail.get(detail, 0) + 1
