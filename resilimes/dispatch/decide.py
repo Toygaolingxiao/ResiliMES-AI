@@ -9,16 +9,23 @@ leaves one ``DecisionRecord`` per call (Issue #170 S2: named gates G0-G7,
 the winner's rank and priority parts, per-decision gap-reason counts, the
 Q-time urgent override); the ``Decision`` return value is unchanged.
 
+When ``sim.shadow_run`` is attached (Issue #170 S3), each decision is
+first shadow-evaluated under the shadow ParameterPack on an isolated
+same-state view, then the real decision runs and the pair is compared.
+Shadow failures are counted on the ShadowRun and never reach the real
+decision.
+
 ``kernel.dispatch.choose`` remains the small-bay sample path and is not the
 product decide entry.
 """
 
 from __future__ import annotations
 
+import contextlib
 from dataclasses import dataclass
 from typing import Any
 
-from resilimes.dispatch.select import select_lots
+from resilimes.dispatch.select import _select_lots_detailed, select_lots
 from resilimes.dispatch.types import Decision
 from resilimes.priority import priority as build_priority
 from resilimes.priority import tiered_key
@@ -80,7 +87,31 @@ def decide(sim: Any, tool: int, moment: float, priority: Any = None) -> Decision
     with ``sim`` standing in for the live snapshot.
     """
     del priority
-    lots, wake_at, reason = select_lots(sim, tool, moment)
+    shadow = getattr(sim, "shadow_run", None)
+    if shadow is None:
+        lots, wake_at, reason = select_lots(sim, tool, moment)
+        return Decision(lots=tuple(lots), wake_at=wake_at, reason=reason)
+    shadow_detail = None
+    shadow_error = None
+    try:
+        shadow_detail = shadow._evaluate(sim, tool, moment)
+    except Exception as exc:  # shadow must never break the real decision
+        shadow_error = type(exc).__name__
+    lots, wake_at, reason, detail, detail_error = _select_lots_detailed(
+        sim, tool, moment, collect_detail=True
+    )
+    try:
+        shadow._observe(
+            detail,
+            shadow_detail,
+            actual_error=detail_error,
+            shadow_error=shadow_error,
+            tool=tool,
+            moment=moment,
+        )
+    except Exception as exc:  # comparison failure is a shadow error, counted
+        with contextlib.suppress(Exception):
+            shadow._note_error(exc)
     return Decision(lots=tuple(lots), wake_at=wake_at, reason=reason)
 
 
