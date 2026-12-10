@@ -67,6 +67,7 @@ from resilimes.explain.record import (
     REASON_PM_AVOIDANCE,
     REASON_QTIME_GATE,
     DecisionRecord,
+    DecisionRunHeader,
     DispatchRecord,
 )
 
@@ -86,6 +87,7 @@ __all__ = [
     "REASON_QTIME_GATE",
     "DecisionRecord",
     "DecisionRecorder",
+    "DecisionRunHeader",
     "DispatchRecord",
     "GapRecorder",
 ]
@@ -162,10 +164,34 @@ class DecisionRecorder:
     def __init__(self) -> None:
         self.records: list[DecisionRecord] = []
         self.dropped: int = 0
+        # Run binding (S3), set by make_sim once the effective pack and
+        # seed are final; None for a recorder used standalone in tests.
+        self.header: DecisionRunHeader | None = None
+        self._bound = False
         # Latest record per (tool, lead lot), for the deviation attach:
         # _Sim.deviation classifies a start long after the decision that
         # chose it was recorded.
         self._by_lead: dict[tuple[int, int], DecisionRecord] = {}
+
+    def assert_bindable(self) -> None:
+        """Refuse binding when this recorder already carries evidence."""
+        if self._bound or self.records or self.dropped:
+            raise ValueError("decision recorder already bound to another run header")
+
+    def bind_run(self, header: DecisionRunHeader) -> None:
+        """Bind this recorder to one run header (S3), exactly once.
+
+        Any second bind is refused — same header included — as is
+        binding a recorder that already holds records or drops from
+        standalone use, so two runs' decision logs can never silently
+        merge under one header.
+        """
+        self.assert_bindable()
+        self.header = header
+        self._bound = True
+
+    def header_json(self) -> dict[str, Any] | None:
+        return None if self.header is None else self.header.to_json()
 
     def record(
         self,
