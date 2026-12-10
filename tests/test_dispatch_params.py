@@ -623,6 +623,7 @@ def _pinned_digest(result: RunResult) -> str:
         for key, value in asdict(result).items()
         if key not in _DIGEST_EXCLUDE
         and not (key == "lot_log" and not value)
+        and not (key == "shadow" and not value)
         and not (key in _DIGEST_PLAN_FIELDS and not result.plan_used)
     }
     return hashlib.sha256(json.dumps(data, sort_keys=True, default=str).encode()).hexdigest()
