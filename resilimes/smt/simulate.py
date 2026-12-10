@@ -94,6 +94,7 @@ X_FACTOR = 2.75
 
 if TYPE_CHECKING:
     from resilimes.smt.planning import LotPlan, PlanningOutput
+    from resilimes.smt.shadow import ShadowRun
 
 # Why a dispatch start differs from the scheduling layer's head for that tool
 # (``plan`` runs only). ``schedule_stale`` is the remainder: the live order at
@@ -256,6 +257,10 @@ class RunResult:
     # Empty when no pack was recorded (e.g. a hand-built RunResult).
     params_id: str = ""
     params_hash: str = ""
+    # Shadow comparison summary (Issue #170 S3): empty unless a ShadowRun
+    # was attached; counts + run header, no per-decision rows (those stay
+    # on the ShadowRun). Pure observation: it never feeds a decision.
+    shadow: dict[str, Any] = field(default_factory=dict)
 
 
 def rework_ready(moment: float) -> float:
@@ -541,6 +546,7 @@ def make_sim(
     hard_qtime: bool | None = None,
     gap_recorder: GapRecorder | None = None,
     decision_recorder: DecisionRecorder | None = None,
+    shadow_run: ShadowRun | None = None,
     force_start_at: dict[tuple[int, int], float] | None = None,
 ) -> _Sim:
     """A ready simulator; ``.run()`` is one run. ``deadline_event`` (all policies) sends an un-started lot to
@@ -593,7 +599,14 @@ def make_sim(
     winner's rank and priority parts, the gap-reason counts emitted during
     the decision, the Q-time urgent override); passing one without a
     ``gap_recorder`` makes the sim create the gap recorder too, so the reason counts are
-    complete (readable afterwards as ``sim.gap_recorder``). ``force_start_at`` (RESEARCH ONLY,
+    complete (readable afterwards as ``sim.gap_recorder``). ``shadow_run``
+    (Issue #170 S3, default None: off and bit-identical) is a
+    ``resilimes.smt.shadow.ShadowRun`` that shadow-evaluates every
+    dispatch decision under a second ParameterPack on an isolated
+    same-state view and records flips with gate attribution; it never
+    feeds the real run, and the summary lands in ``RunResult.shadow``.
+    Passing one without a ``gap_recorder`` creates the gap recorder too,
+    so actual/shadow reason counts are comparable. ``force_start_at`` (RESEARCH ONLY,
     default None) maps (lot, step) to the moment from which that lot's
     deliberate wait is overridden, for the gap counterfactual study
     (``scripts/gap_counterfactual.py``). Setting it deliberately BYPASSES
@@ -679,6 +692,7 @@ def make_sim(
         hard_qtime=hard_qtime,
         gap_recorder=gap_recorder,
         decision_recorder=decision_recorder,
+        shadow_run=shadow_run,
         force_start_at=force_start_at,
     )
     sim.progress = progress
@@ -761,6 +775,7 @@ class _Sim:
         hard_qtime: bool = False,
         gap_recorder: GapRecorder | None = None,
         decision_recorder: DecisionRecorder | None = None,
+        shadow_run: ShadowRun | None = None,
         force_start_at: dict[tuple[int, int], float] | None = None,
     ) -> None:
         self.fab = fab
@@ -770,7 +785,7 @@ class _Sim:
         # during each decision, so a decision recorder without a gap
         # recorder gets one created here (pure observation either way);
         # otherwise the reason counts would silently read as zero.
-        if decision_recorder is not None and gap_recorder is None:
+        if (decision_recorder is not None or shadow_run is not None) and gap_recorder is None:
             gap_recorder = GapRecorder()
         # Plan 4 v1.5 dispatch-time gap log (off when None): a read-only
         # sink; recording never feeds a decision (see smt/dispatch_log.py).
@@ -778,6 +793,10 @@ class _Sim:
         # Issue #170 S2 per-decision records (off when None): a read-only
         # sink fed by select_lots; recording never feeds a decision.
         self.decision_recorder = decision_recorder
+        # Issue #170 S3 shadow comparison (off when None): fed by decide()
+        # before each real decision; never feeds the run. Bound to the
+        # effective pack + seed below, once params are final.
+        self.shadow_run = shadow_run
         # Research-arm gap fill for the counterfactual study (empty = off
         # and bit-identical): (lot, step) -> moment from which the lot's
         # deliberate wait (Q-time gate / batch fill) is overridden.
@@ -1058,6 +1077,30 @@ class _Sim:
             self.fz = Freezer(self, freeze, wafers=_WAFERS, wake_kind=_WAKE)
         if hard_qtime:
             self.hq = HardQtime(self)
+        # S3 run binding, last in construction so a failed make_sim
+        # never poisons a ShadowRun/recorder: precheck the recorder,
+        # then bind shadow and recorder to the same header object, so
+        # DecisionRecord log, ShadowReport and RunResult all name the
+        # same actual pack, seed, shadow pack and run configuration.
+        if self.decision_recorder is not None:
+            self.decision_recorder.assert_bindable()
+        if self.shadow_run is not None:
+            header = self.shadow_run.bind(self, self.params, seed)
+        else:
+            from resilimes.explain.record import DecisionRunHeader
+
+            header = DecisionRunHeader(
+                params_id=self.params.pack_id,
+                params_hash=self.params.content_hash(),
+                seed=seed,
+                policy=policy,
+                horizon_sec=horizon,
+                plan_used=self.plan is not None,
+                hard_qtime=self.hq is not None,
+                freeze_enabled=bool(self.fz is not None and self.fz.enabled),
+            )
+        if self.decision_recorder is not None:
+            self.decision_recorder.bind_run(header)
 
     def push(self, moment: float, kind: int, tool: int, gen: int = 0) -> None:
         if moment > self.horizon:
@@ -2911,4 +2954,5 @@ class _Sim:
             sched_build_total_s=round(sum(self.sched_samples), 4),
             params_id=self.params.pack_id,
             params_hash=self.params.content_hash(),
+            shadow=self.shadow_run.summary_json() if self.shadow_run is not None else {},
         )
