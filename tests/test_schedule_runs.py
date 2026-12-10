@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import os
 import re
 import subprocess
@@ -92,12 +93,15 @@ def test_two_runs_under_a_frozen_clock_get_distinct_ids(tmp_path: Path, monkeypa
     assert _UUID_HEX.match(first["id"])
     assert _UUID_HEX.match(second["id"])
     assert first["id"] != second["id"]
+    assert first["seq"] == 1
+    assert second["seq"] == 2
     assert (tmp_path / f"{first['id']}.json").is_file()
     assert (tmp_path / f"{second['id']}.json").is_file()
     assert read_schedule_run(tmp_path, first["id"])["report"] == {"n": 1}
     assert read_schedule_run(tmp_path, second["id"])["report"] == {"n": 2}
     # Pin the order with explicit mtimes: the list order must not depend
-    # on filesystem timestamp granularity.
+    # on filesystem timestamp granularity. (The order is pinned by seq
+    # as well; the mtimes only break ties within one sequence.)
     os.utime(tmp_path / f"{first['id']}.json", ns=(1_000_000_000, 1_000_000_000))
     os.utime(tmp_path / f"{second['id']}.json", ns=(2_000_000_000, 2_000_000_000))
     assert [run["id"] for run in list_schedule_runs(tmp_path)] == [
@@ -350,14 +354,213 @@ def test_unknown_scenario_detail_does_not_echo_the_whole_input(monkeypatch, tmp_
     assert len(resp.json()["detail"]) <= 302
 
 
-def test_latest_follows_modification_time_not_write_order(tmp_path: Path) -> None:
+def test_latest_follows_sequence_not_modification_time(tmp_path: Path) -> None:
     first = record_schedule_run(tmp_path, {"n": 1}, actor="a", scenario="s")
     second = record_schedule_run(tmp_path, {"n": 2}, actor="a", scenario="s")
-    # Backdate the newer file: "latest" is the largest mtime, not the
-    # latest write. A tampered or restored mtime misdirects it; this
-    # test pins that boundary instead of pretending otherwise.
+    assert first["seq"] == 1
+    assert second["seq"] == 2
+    # Backdate the newer file: with sequences, "latest" is the largest
+    # seq, not the largest mtime. A tampered or restored mtime no
+    # longer misdirects it -- this is the M-R2 fix.
     os.utime(tmp_path / f"{second['id']}.json", ns=(0, 0))
-    assert list_schedule_runs(tmp_path)[0]["id"] == first["id"]
+    runs = list_schedule_runs(tmp_path)
+    assert [run["id"] for run in runs] == [second["id"], first["id"]]
+    assert [run["seq"] for run in runs] == [2, 1]
+    assert read_schedule_run(tmp_path, second["id"])["seq"] == 2
+
+
+def test_legacy_files_without_a_sequence_still_sort_by_modification_time(
+    tmp_path: Path,
+) -> None:
+    _seed_owned(tmp_path, "20261205T120000123456Z")
+    _seed_owned(tmp_path, "20261205T120001123456Z")
+    first = tmp_path / "20261205T120000123456Z.json"
+    second = tmp_path / "20261205T120001123456Z.json"
+    os.utime(first, ns=(2_000_000_000, 2_000_000_000))
+    os.utime(second, ns=(1_000_000_000, 1_000_000_000))
+    runs = list_schedule_runs(tmp_path)
+    assert [run["id"] for run in runs] == [
+        "20261205T120000123456Z",
+        "20261205T120001123456Z",
+    ]
+    assert [run["seq"] for run in runs] == [None, None]
+    # A sequenced run sorts above every legacy file whatever its mtime.
+    new = record_schedule_run(tmp_path, {"n": 1}, actor="a", scenario="s")
+    assert new["seq"] == 1
+    os.utime(tmp_path / f"{new['id']}.json", ns=(0, 0))
+    assert list_schedule_runs(tmp_path)[0]["id"] == new["id"]
+
+
+def test_sequence_continues_after_pruning(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setattr(schedule_store, "MAX_RUNS", 2)
+    ids = [record_schedule_run(tmp_path, {"n": n}, actor="a", scenario="s") for n in range(3)]
+    assert [run["seq"] for run in list_schedule_runs(tmp_path)] == [3, 2]
+    fourth = record_schedule_run(tmp_path, {"n": 3}, actor="a", scenario="s")
+    assert fourth["seq"] == 4
+    assert fourth["pruned"] == [ids[1]["id"]]
+    assert [run["seq"] for run in list_schedule_runs(tmp_path)] == [4, 3]
+
+
+def test_invalid_sequence_values_are_treated_as_unsequenced(tmp_path: Path) -> None:
+    for stem, seq in [
+        ("a" * 32, "5"),
+        ("b" * 32, 0),
+        ("c" * 32, -1),
+        ("d" * 32, True),
+        ("e" * 32, 1.5),
+    ]:
+        path = tmp_path / f"{stem}.json"
+        path.write_text(
+            json.dumps({"id": stem, "at": "", "actor": "", "scenario": "", "seq": seq}),
+            encoding="utf-8",
+        )
+    new = record_schedule_run(tmp_path, {"n": 1}, actor="a", scenario="s")
+    assert new["seq"] == 1
+    runs = list_schedule_runs(tmp_path)
+    assert runs[0]["id"] == new["id"]
+    assert runs[0]["seq"] == 1
+    assert [run["seq"] for run in runs[1:]] == [None] * 5
+
+
+def test_retention_prunes_the_lowest_sequence_first(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setattr(schedule_store, "MAX_RUNS", 3)
+    ids = [record_schedule_run(tmp_path, {"n": n}, actor="a", scenario="s")["id"] for n in range(5)]
+    # Backdate the newest files: pruning must follow seq, not mtime.
+    os.utime(tmp_path / f"{ids[4]}.json", ns=(0, 0))
+    os.utime(tmp_path / f"{ids[3]}.json", ns=(0, 0))
+    sixth = record_schedule_run(tmp_path, {"n": 5}, actor="a", scenario="s")
+    assert sixth["seq"] == 6
+    assert sixth["pruned"] == [ids[2]]
+    assert [run["id"] for run in list_schedule_runs(tmp_path)] == [
+        sixth["id"],
+        ids[4],
+        ids[3],
+    ]
+
+
+def test_sequence_lock_is_held_during_assignment(tmp_path: Path) -> None:
+    fcntl = pytest.importorskip("fcntl")
+    from resilimes.schedule_store import _sequence_lock
+
+    folder = tmp_path
+    lock_path = folder.with_name(folder.name + ".lock")
+    with _sequence_lock(folder):
+        assert lock_path.is_file()
+        with open(lock_path, "a+b") as probe, pytest.raises(BlockingIOError):
+            fcntl.flock(probe.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+    # After release the lock can be taken again.
+    with open(lock_path, "a+b") as probe:
+        fcntl.flock(probe.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        fcntl.flock(probe.fileno(), fcntl.LOCK_UN)
+    # The lock file is a sibling of the run folder, never inside it.
+    assert lock_path.parent == tmp_path.parent
+    assert lock_path.name == tmp_path.name + ".lock"
+    assert sorted(p.name for p in tmp_path.iterdir()) == []
+
+
+def _write_runs_in_process(args: tuple[str, int]) -> list[int]:
+    folder, count = args
+    return [
+        record_schedule_run(Path(folder), {"n": i}, actor="a", scenario="s")["seq"]
+        for i in range(count)
+    ]
+
+
+def test_concurrent_processes_get_distinct_sequence_numbers(tmp_path: Path) -> None:
+    from concurrent.futures import ProcessPoolExecutor
+
+    workers, per_worker = 4, 5
+    with ProcessPoolExecutor(max_workers=workers) as pool:
+        batches = list(pool.map(_write_runs_in_process, [(str(tmp_path), per_worker)] * workers))
+    seqs = [seq for batch in batches for seq in batch]
+    assert sorted(seqs) == list(range(1, workers * per_worker + 1))
+    assert [run["seq"] for run in list_schedule_runs(tmp_path)] == list(
+        range(workers * per_worker, 0, -1)
+    )
+
+
+def test_a_poison_integer_file_does_not_break_list_or_record(tmp_path: Path) -> None:
+    first = record_schedule_run(tmp_path, {"n": 1}, actor="a", scenario="s")
+    assert first["seq"] == 1
+    # A foreign file carrying an integer past CPython's 4300-digit
+    # conversion limit: json.loads raises bare ValueError, not
+    # JSONDecodeError. Written by hand -- json.dumps refuses it too.
+    (tmp_path / "notes.json").write_text('{"note": ' + "9" * 5000 + "}", encoding="utf-8")
+    runs = list_schedule_runs(tmp_path)
+    assert [run["id"] for run in runs] == [first["id"]]
+    second = record_schedule_run(tmp_path, {"n": 2}, actor="a", scenario="s")
+    assert second["seq"] == 2
+    assert [run["seq"] for run in list_schedule_runs(tmp_path)] == [2, 1]
+    # A run-shaped poison file is invisible, not a 500 either: it
+    # fails the same _load and is skipped like any unreadable file.
+    stem = "c" * 32
+    (tmp_path / f"{stem}.json").write_text(
+        '{"id": "'
+        + stem
+        + '", "at": "", "actor": "", "scenario": "", "report": {"x": '
+        + "9" * 5000
+        + "}}",
+        encoding="utf-8",
+    )
+    assert [run["id"] for run in list_schedule_runs(tmp_path)] == [second["id"], first["id"]]
+    third = record_schedule_run(tmp_path, {"n": 3}, actor="a", scenario="s")
+    assert third["seq"] == 3
+
+
+def test_lock_fallback_is_logged_when_the_lock_file_cannot_be_created(
+    tmp_path: Path, caplog
+) -> None:
+    # A directory in place of the lock file makes open() raise
+    # IsADirectoryError: the write falls back to an unlocked scan
+    # and logs one warning instead of failing the run.
+    (tmp_path.with_name(tmp_path.name + ".lock")).mkdir()
+    with caplog.at_level(logging.WARNING, logger="resilimes.schedule_store"):
+        record = record_schedule_run(tmp_path, {"n": 1}, actor="a", scenario="s")
+    assert record["seq"] == 1
+    assert "cannot create lock file" in caplog.text
+
+
+def test_lock_fallback_is_logged_when_locking_fails(tmp_path: Path, monkeypatch, caplog) -> None:
+    import fcntl
+
+    def _boom(fd, op):
+        raise OSError("flock unavailable")
+
+    monkeypatch.setattr(fcntl, "flock", _boom)
+    with caplog.at_level(logging.WARNING, logger="resilimes.schedule_store"):
+        record = record_schedule_run(tmp_path, {"n": 1}, actor="a", scenario="s")
+    assert record["seq"] == 1
+    assert "cannot lock" in caplog.text
+
+
+def test_an_absurd_magnitude_sequence_is_treated_as_unsequenced(tmp_path: Path) -> None:
+    # 10**4300 - 1 parses (4300 digits of 9, at CPython's limit) but
+    # its successor has 4301 digits and fails in json.dumps: without
+    # the magnitude cap one such file would block every later write.
+    stem = "a" * 32
+    (tmp_path / f"{stem}.json").write_text(
+        '{"id": "' + stem + '", "at": "", "actor": "", "scenario": "", "seq": ' + "9" * 4300 + "}",
+        encoding="utf-8",
+    )
+    new = record_schedule_run(tmp_path, {"n": 1}, actor="a", scenario="s")
+    assert new["seq"] == 1
+    runs = list_schedule_runs(tmp_path)
+    assert runs[0]["id"] == new["id"]
+    assert [run["seq"] for run in runs[1:]] == [None]
+
+
+def test_a_large_integer_sequence_is_accepted(tmp_path: Path) -> None:
+    # A well-formed integer seq within the 63-bit cap is accepted even
+    # when it comes from a foreign file: it occupies latest until
+    # pruned, and later writes continue from above it.
+    stem = "b" * 32
+    (tmp_path / f"{stem}.json").write_text(
+        json.dumps({"id": stem, "at": "", "actor": "", "scenario": "", "seq": 10**9}),
+        encoding="utf-8",
+    )
+    new = record_schedule_run(tmp_path, {"n": 1}, actor="a", scenario="s")
+    assert new["seq"] == 10**9 + 1
+    assert list_schedule_runs(tmp_path)[0]["id"] == new["id"]
 
 
 def test_pruning_deletes_a_foreign_file_that_looks_exactly_like_a_run(
