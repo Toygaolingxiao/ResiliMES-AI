@@ -192,6 +192,12 @@
       "why": "Candidate 18 / 1c-1d — BUDGET_PATH/BASELINE_PATH values pinned; budget, baseline and counted CSS files must be regular files"
     },
     {
+      "id": "style-color-line-segment-exemption",
+      "file": "tests/test_style_budget.py",
+      "node": "test_color_counter_exempts_only_the_token_definition_segment",
+      "why": "Candidate 21 R1 — a token definition exempts only its own segment; literals later on the same line are counted"
+    },
+    {
       "id": "timeline-bar-fill-behaviour",
       "file": "tests/test_timeline.py",
       "node": "test_timeline_bar_fill_matches_chart_tokens",

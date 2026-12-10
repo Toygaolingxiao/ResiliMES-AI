@@ -27,7 +27,7 @@ def test_guard_checklist_present() -> None:
     assert data["doc_headings"], "guard checklist doc headings must not be empty"
     # Candidate 18 / R9: entries must not silently shrink; adding a
     # registered test requires raising the floor in the same PR.
-    assert len(data["tests"]) >= 33, f"guard checklist tests shrank to {len(data['tests'])}"
+    assert len(data["tests"]) >= 34, f"guard checklist tests shrank to {len(data['tests'])}"
     assert len(data["doc_headings"]) >= 8, (
         f"guard checklist doc headings shrank to {len(data['doc_headings'])}"
     )

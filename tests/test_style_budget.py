@@ -18,6 +18,7 @@ from resilimes.config import ROOT
 from resilimes.design.violations import (
     BASELINE_PATH,
     _iter_css,
+    count_color_line,
     count_spacing_line,
     count_violations,
     load_baseline,
@@ -255,6 +256,27 @@ def test_spacing_counter_counts_shorthand_and_ignores_border() -> None:
         assert count_spacing_line(line) == expected, (
             f"{line!r}: expected {expected}, got {count_spacing_line(line)}"
         )
+
+
+def test_color_counter_exempts_only_the_token_definition_segment() -> None:
+    """Candidate 21 R1: a leading token definition must not hide the
+    rest of its line. The old whole-line skip counted every case below
+    that starts with "--" as (0, 0)."""
+    # The definition's own value is exempt, with or without ";".
+    assert count_color_line("  --ink: #0f172a;") == (0, 0)
+    assert count_color_line("  --ink: #0f172a") == (0, 0)
+    assert count_color_line("  --veil: rgba(15, 23, 42, 0.5);") == (0, 0)
+    # Literals after the definition on the same line are counted.
+    assert count_color_line("--ink: #0f172a; color: #f00;") == (1, 0)
+    assert count_color_line("--ink: #0f172a; background: rgba(1, 2, 3, 0.4);") == (0, 1)
+    # Successive definitions are each exempt for their own segment.
+    assert count_color_line("--a: #fff; --b: #000; color: #f00;") == (1, 0)
+    # A definition closed by "}" (no ";") still exposes what follows.
+    assert count_color_line("--ink: #0f172a } .a { color: #f00; }") == (1, 0)
+    # Ordinary declaration lines are unchanged.
+    assert count_color_line("color: #f00; border-color: rgba(1, 2, 3, 0.4);") == (1, 1)
+    # Single-line comments are stripped, as in count_spacing_line.
+    assert count_color_line("--ink: #0f172a; /* was #f00 */") == (0, 0)
 
 
 def test_counted_css_file_set_is_exact() -> None:
