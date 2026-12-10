@@ -78,7 +78,14 @@ def gated(fab: Fab) -> tuple[RunResult, RunResult, DecisionRecorder, GapRecorder
     downs = sample_downs(fab, 1, H6)
     pm = pm_windows(fab, H6)
     off = make_sim(
-        fab, policy="resilimes", seed=1, horizon=H6, downs=downs, pm=pm, hard_qtime=True
+        fab,
+        policy="resilimes",
+        seed=1,
+        horizon=H6,
+        downs=downs,
+        pm=pm,
+        hard_qtime=True,
+        sched_mode="plan",
     ).run()
     decisions = DecisionRecorder()
     gaps = GapRecorder()
@@ -92,6 +99,7 @@ def gated(fab: Fab) -> tuple[RunResult, RunResult, DecisionRecorder, GapRecorder
         hard_qtime=True,
         gap_recorder=gaps,
         decision_recorder=decisions,
+        sched_mode="plan",
     ).run()
     return off, on, decisions, gaps
 
@@ -317,6 +325,7 @@ def test_deviation_reason_attached_to_decision_record(fab: Fab) -> None:
         hard_qtime=True,
         record=True,
         decision_recorder=decisions,
+        sched_mode="plan",
     ).run()
     events = [event for event in result.events if event[0] == "deviation"]
     assert events, "a plan run with replans classifies some deviations"
