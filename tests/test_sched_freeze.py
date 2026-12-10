@@ -98,6 +98,7 @@ def _digest(result: RunResult, *, freeze_events: bool = True) -> str:
         for key, value in asdict(result).items()
         if key not in TIMING
         and not (key == "lot_log" and not value)
+        and not (key == "shadow" and not value)
         and not (key in PLAN_FIELDS and not result.plan_used)
     }
     if not freeze_events:
