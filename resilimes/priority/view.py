@@ -7,8 +7,9 @@ band/rank match ``priority_from_lot_baseline`` bit-for-bit.
 from __future__ import annotations
 
 import hashlib
+from collections.abc import Iterable, Sequence
 from dataclasses import asdict, dataclass
-from typing import Any, Iterable, Sequence
+from typing import Any
 
 from resilimes.explain.schema import canonical_json
 from resilimes.priority.bands import band_index

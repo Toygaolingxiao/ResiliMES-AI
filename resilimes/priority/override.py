@@ -6,8 +6,9 @@ touch continuous scores — only discrete band, plan rank, or class tier.
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from dataclasses import asdict, dataclass
-from typing import Any, Iterable, Literal
+from typing import Any, Literal
 
 from resilimes.priority.bands import BANDS
 from resilimes.priority.tiers import CLASS_TIER
@@ -41,9 +42,7 @@ class OverrideRecord:
             return False
         if self.created_at > as_of:
             return False
-        if self.expires_at is not None and self.expires_at <= as_of:
-            return False
-        return True
+        return not (self.expires_at is not None and self.expires_at <= as_of)
 
 
 def validate_override(record: OverrideRecord) -> None:
