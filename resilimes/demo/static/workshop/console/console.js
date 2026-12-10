@@ -110,7 +110,7 @@ const $ = (id) => document.querySelector(id);
 document.addEventListener("DOMContentLoaded", init);
 
 async function init() {
-  COPY = await getJson("/assets/i18n.json?v=8");
+  COPY = await getJson("/assets/i18n.json?v=9");
   state.health = await getJson("/api/health");
   state.horizon = state.health.horizon;
   const requested = new URLSearchParams(location.search).get("tab");

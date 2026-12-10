@@ -500,7 +500,7 @@
     const saved = stored("resilimes.lang");
     lang = saved === "zh" || saved === "en" || saved === "ja" ? saved : "ja";
     try {
-      const catalog = await getJson("/assets/i18n.json?v=8");
+      const catalog = await getJson("/assets/i18n.json?v=9");
       copy = catalog[lang] || catalog.ja || {};
     } catch (err) {
       copy = {};
