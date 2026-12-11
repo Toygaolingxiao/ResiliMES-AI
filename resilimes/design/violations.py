@@ -147,8 +147,9 @@ def _skip_token_emit(path: Path) -> bool:
 
     That subtree holds the generated design/tokens.* (tokens.css /
     tokens.js, whose contents are pinned by generator-comparison
-    tests) — but also the hand-written design/theme-colors.js, whose
-    contents no test pins (see candidate 18 residual disclosures).
+    tests) — and the hand-written design/theme-colors.js, whose
+    contents are hash-pinned by test_theme_colors_js_matches_pinned_hash
+    in tests/test_style_budget.py (candidate 21).
     """
     try:
         path.relative_to(_TOKEN_EMIT)
