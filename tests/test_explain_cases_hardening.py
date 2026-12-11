@@ -178,7 +178,9 @@ def test_history_order_compares_instants_not_strings():
         StatusEvent(previous=None, status="open", at="2026-11-14T02:00:00+02:00"),
         StatusEvent(previous="open", status="investigating", at="2026-11-14T03:00:00+02:00"),
     )
-    case = Case(**_case_kwargs(history=chain, status="investigating", created_at=T0, updated_at=T0))
+    # updated_at is the chain end (03:00+02:00 == T1): the anchor rule
+    # rejects a chain ending after updated_at.
+    case = Case(**_case_kwargs(history=chain, status="investigating", created_at=T0, updated_at=T1))
     assert case.sealed().verify()
     backwards_across_offsets = (
         StatusEvent(previous=None, status="open", at="2026-11-14T03:00:00+02:00"),
@@ -205,7 +207,9 @@ def test_transition_with_an_earlier_at_is_rejected():
         severity_reason="reason",
         created_at=T1,
     )
-    with pytest.raises(ValidationError, match="backwards"):
+    # The write-path guard rejects this before validation runs, with
+    # the same ValueError an illegal transition raises.
+    with pytest.raises(ValueError, match="backwards"):
         book.transition(case.case_id, "investigating", at=T0)
 
 
