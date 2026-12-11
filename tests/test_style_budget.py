@@ -295,8 +295,8 @@ def test_counted_css_file_set_is_exact() -> None:
     (design/evil.js) escaped the earlier glob-only assertion, and
     a symlinked subdirectory escapes rglob descent but still shows
     up as an entry in this listing. The content of the hand-written
-    theme-colors.js itself is NOT pinned here (see the manifest's
-    residual disclosures); only the file inventory is.
+    theme-colors.js is pinned separately by
+    test_theme_colors_js_matches_pinned_hash below (candidate 21).
     Candidate 18 PM review (H-2b): the name list alone does not stop
     a same-name symlink swap — every entry must also be a regular
     file, and design/ itself must be a real directory, not a symlink.
@@ -358,6 +358,59 @@ def test_counted_js_file_set_is_exact() -> None:
     ], f"counted JS file set drifted: {names}"
     for path in _iter_js():
         assert path.is_file() and not path.is_symlink(), f"{path} must be a regular file"
+
+
+# Candidate 21 — theme-colors.js content pin (drift detection, not a
+# lock). The file is hand-written and excluded from the js_hex count
+# (it lives under static/design/), so a hex literal added to it used
+# to escape every metric while the suite stayed green. The SHA-256 is
+# over the raw bytes as committed; recompute it with
+# `sha256sum resilimes/demo/static/design/theme-colors.js` AFTER all
+# edits to that file are final. Updating the constant in the same PR
+# is the deliberate, reviewable act for a legitimate edit — state the
+# reason in the PR body. The pin stops silent content edits only: a
+# same-PR constant update or deletion of this test still relies on
+# human review of the diff.
+THEME_COLORS_SHA256 = "d90faf6e302fe6d19a2af0312947a1be158c60c4ddfea25bf48e545f7eb12d58"
+
+
+def test_theme_colors_js_matches_pinned_hash() -> None:
+    """Candidate 21: theme-colors.js bytes must match the pin.
+
+    Reads the raw bytes directly (not through any loader), and the
+    file must be a regular file, not a symlink swap.
+    """
+    import hashlib
+
+    path = ROOT / "resilimes" / "demo" / "static" / "design" / "theme-colors.js"
+    assert path.is_file() and not path.is_symlink(), "theme-colors.js must be a regular file"
+    actual = hashlib.sha256(path.read_bytes()).hexdigest()
+    assert actual == THEME_COLORS_SHA256, (
+        "theme-colors.js changed without updating THEME_COLORS_SHA256 "
+        f"in this file (actual {actual}); the file is excluded from "
+        "the js_hex count, so its content is hash-pinned — before "
+        "updating the pin in the same PR, confirm the diff adds no "
+        "colour literal, and state the reason in the PR body"
+    )
+
+
+def test_guard_checklist_file_exists() -> None:
+    """Candidate 21 / R9b: the guard file must not delete itself away.
+
+    GUARD_CHECKLIST.json entries pointing at test_guard_checklist.py
+    are checked by that file's own tests (self-referential), so
+    deleting the file used to remove the guard with the suite still
+    green. This assertion lives in a different file: deleting
+    test_guard_checklist.py now fails here. Residual: deleting this
+    file (test_style_budget.py) too, or emptying either test body,
+    still relies on human review of the diff.
+    """
+    path = ROOT / "tests" / "test_guard_checklist.py"
+    assert path.is_file() and not path.is_symlink(), (
+        "tests/test_guard_checklist.py is missing or not a regular "
+        "file; the guard checklist ratchet must not be removable by "
+        "deleting its own test file"
+    )
 
 
 def test_text_warning_contrast_clears_aa() -> None:
