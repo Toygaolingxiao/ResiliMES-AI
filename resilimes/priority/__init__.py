@@ -14,6 +14,11 @@ from resilimes.priority.override import (
     revoke_override,
     validate_override,
 )
+from resilimes.priority.policy import (
+    PriorityPolicyPack,
+    build_policy,
+    empty_policy,
+)
 from resilimes.priority.tiers import CLASS_TIER, class_tier, tiered_key
 from resilimes.priority.view import (
     LotPriorityView,
@@ -29,12 +34,15 @@ __all__ = [
     "LotPriorityView",
     "OverrideRecord",
     "Priority",
+    "PriorityPolicyPack",
     "PriorityView",
     "active_override",
     "apply_overrides",
     "band_index",
     "band_of",
+    "build_policy",
     "class_tier",
+    "empty_policy",
     "from_baseline",
     "plan_lot_priority",
     "priority",
