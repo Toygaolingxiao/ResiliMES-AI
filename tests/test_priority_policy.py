@@ -49,9 +49,7 @@ def test_empty_policy_matches_bridge() -> None:
 def test_band_floor_raises_urgency_for_matching_class() -> None:
     baseline = _small_baseline(12)
     # Pick a lot whose baseline band is less urgent than critical.
-    target = next(
-        row for row in baseline.lots if band_index(row.band) > band_index("critical")
-    )
+    target = next(row for row in baseline.lots if band_index(row.band) > band_index("critical"))
     policy = build_policy(
         policy_id="policy/shift-hot",
         band_floor_by_class={target.order_class: "critical"},
