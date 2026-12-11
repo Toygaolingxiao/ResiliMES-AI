@@ -27,10 +27,16 @@ def test_guard_checklist_present() -> None:
     assert data["doc_headings"], "guard checklist doc headings must not be empty"
     # Candidate 18 / R9: entries must not silently shrink; adding a
     # registered test requires raising the floor in the same PR.
-    assert len(data["tests"]) >= 34, f"guard checklist tests shrank to {len(data['tests'])}"
+    assert len(data["tests"]) >= 36, f"guard checklist tests shrank to {len(data['tests'])}"
     assert len(data["doc_headings"]) >= 8, (
         f"guard checklist doc headings shrank to {len(data['doc_headings'])}"
     )
+    # Candidate 21: duplicate entries must not pad the floor — each
+    # (file, node) pair and each id may appear only once.
+    pairs = [(entry["file"], entry["node"]) for entry in data["tests"]]
+    assert len(set(pairs)) == len(pairs), "duplicate guard checklist test entries"
+    ids = [entry["id"] for entry in data["tests"]]
+    assert len(set(ids)) == len(ids), "duplicate guard checklist ids"
 
     missing_tests: list[str] = []
     for entry in data["tests"]:
