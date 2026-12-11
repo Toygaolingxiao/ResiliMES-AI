@@ -114,13 +114,29 @@ def _sched_head(sim: Any, tool: int) -> int | None:
 
 
 def select_lots(sim: Any, tool: int, moment: float) -> tuple[list[int], float | None, str]:
+    chosen, wake_at, reason, _detail, _detail_error = _select_lots_detailed(
+        sim, tool, moment, collect_detail=False
+    )
+    return chosen, wake_at, reason
+
+
+def _select_lots_detailed(
+    sim: Any, tool: int, moment: float, *, collect_detail: bool
+) -> tuple[list[int], float | None, str, dict[str, Any] | None, str | None]:
+    """``select_lots`` plus the DecisionRecord detail dict (S3 seam).
+
+    The detail is built only when a recorder is attached or the caller
+    asks for it (shadow comparison). Building or emitting it is pure
+    observation: a failure drops the record/detail, counts a recorder
+    drop when a recorder is attached, and never changes the decision.
+    """
     t0 = time.perf_counter()
     fam = sim.fab.tool_family[tool]
     # S2 decision recording (pure observation; see module docstring). The
     # gate counters below are list lengths and loop-local tallies the
     # decision already computes; nothing here feeds back into a choice.
     recorder = getattr(sim, "decision_recorder", None)
-    gap = getattr(sim, "gap_recorder", None) if recorder is not None else None
+    gap = getattr(sim, "gap_recorder", None) if recorder is not None or collect_detail else None
     gap_before = dict(gap.totals) if gap is not None else None
     gates: dict[str, int] = dict.fromkeys(GATE_ORDER, 0)
     funnel = {"pool": 0, "candidates": 0, "feasible": 0}
@@ -130,9 +146,11 @@ def select_lots(sim: Any, tool: int, moment: float) -> tuple[list[int], float | 
     pm_start: float | None = None
     override: tuple[int, int, float, float] | None = None
 
-    def _emit(chosen: list[int], wake: float | None, reason: str) -> None:
-        if recorder is None:
-            return
+    def _finish(
+        chosen: list[int], wake: float | None, reason: str
+    ) -> tuple[list[int], float | None, str, dict[str, Any] | None, str | None]:
+        if recorder is None and not collect_detail:
+            return chosen, wake, reason, None, None
         # Observation must never break the observed run: any failure in
         # building or appending the record drops the record and counts
         # the loss on the recorder instead of propagating.
@@ -166,7 +184,7 @@ def select_lots(sim: Any, tool: int, moment: float) -> tuple[list[int], float | 
             if sim.policy != "resilimes":
                 inactive.append(GATE_DOWNSTREAM)
                 inactive.append(GATE_QTIME_OVERRIDE)
-            recorder.record(
+            detail: dict[str, Any] = dict(
                 tool=tool,
                 family=fam,
                 t=moment,
@@ -198,9 +216,18 @@ def select_lots(sim: Any, tool: int, moment: float) -> tuple[list[int], float | 
                 candidates_size=funnel["candidates"],
                 feasible_size=funnel["feasible"],
             )
-        except Exception:
-            with contextlib.suppress(Exception):
-                recorder.dropped += 1
+        except Exception as exc:
+            if recorder is not None:
+                with contextlib.suppress(Exception):
+                    recorder.dropped += 1
+            return chosen, wake, reason, None, type(exc).__name__
+        if recorder is not None:
+            try:
+                recorder.record(**detail)
+            except Exception:
+                with contextlib.suppress(Exception):
+                    recorder.dropped += 1
+        return chosen, wake, reason, detail, None
 
     pool = [lot for lot in sim.live(fam) if sim.eligible(lot, tool, moment)]
     funnel["pool"] = len(pool)
@@ -209,15 +236,13 @@ def select_lots(sim: Any, tool: int, moment: float) -> tuple[list[int], float | 
         gates[GATE_FREEZE] = funnel["pool"] - len(pool)
     if not pool:
         sim._sample(t0, False)
-        _emit([], None, "")
-        return [], None, ""
+        return _finish([], None, "")
     ready_pool = [lot for lot in pool if sim.ready[lot] <= moment + 1e-6]
     gates[GATE_READY] = len(pool) - len(ready_pool)
     if not ready_pool:
         wake = min(sim.ready[lot] for lot in pool)
         sim._sample(t0, False)
-        _emit([], wake, "")
-        return [], wake, ""
+        return _finish([], wake, "")
     pool = ready_pool
     whole = pool
     over_cap = sim.policy == "resilimes" and sim.depth[fam] > sim.threshold[fam]
@@ -385,8 +410,7 @@ def select_lots(sim: Any, tool: int, moment: float) -> tuple[list[int], float | 
         sim.pm_avoided += 1
     if not feasible:
         sim._sample(t0, True)
-        _emit([], gate_wake if gate_wake is not None else pm_start, "")
-        return [], gate_wake if gate_wake is not None else pm_start, ""
+        return _finish([], gate_wake if gate_wake is not None else pm_start, "")
     singles: list[int] = []
     batches: list[int] = []
     for lot in feasible:
@@ -454,5 +478,4 @@ def select_lots(sim: Any, tool: int, moment: float) -> tuple[list[int], float | 
     override = sim.pending_override
     gates[GATE_QTIME_OVERRIDE] = 1 if override is not None else 0
     sim._sample(t0, True)
-    _emit(chosen, wake_at, reason)
-    return chosen, wake_at, reason
+    return _finish(chosen, wake_at, reason)

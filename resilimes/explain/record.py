@@ -264,6 +264,34 @@ def _json_safe(value: Any) -> Any:
     return value
 
 
+@dataclass(frozen=True)
+class DecisionRunHeader:
+    """Run binding for decision records and shadow comparison (S3).
+
+    ``params_id`` / ``params_hash`` are the actual run's ParameterPack,
+    ``seed`` is the run seed, and the ``shadow_*`` pair is the shadow
+    pack when a ShadowRun is attached (empty strings otherwise). The
+    header is what lets a DecisionRecord log, a ShadowReport and a
+    RunResult be stored side by side and still be tied to the same
+    pack, seed and run configuration (policy, horizon, plan, hard
+    Q-time, freezer). It does not fingerprint downs/PM calendars.
+    """
+
+    params_id: str
+    params_hash: str
+    seed: int
+    shadow_params_id: str = ""
+    shadow_params_hash: str = ""
+    policy: str = ""
+    horizon_sec: float = 0.0
+    plan_used: bool = False
+    hard_qtime: bool = False
+    freeze_enabled: bool = False
+
+    def to_json(self) -> dict[str, Any]:
+        return asdict(self)
+
+
 @dataclass
 class DecisionRecord:
     """One dispatch decision, recorded when it was made (Issue #170 S2).

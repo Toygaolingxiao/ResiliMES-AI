@@ -100,6 +100,7 @@ def _digest(result: RunResult) -> str:
         for key, value in asdict(result).items()
         if key not in SKIP
         and not (key == "lot_log" and not value)
+        and not (key == "shadow" and not value)
         and not (key in PLAN_FIELDS and not result.plan_used)
     }
     return hashlib.sha256(json.dumps(data, sort_keys=True, default=str).encode()).hexdigest()
