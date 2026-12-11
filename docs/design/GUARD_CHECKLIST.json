@@ -1,7 +1,7 @@
 {
   "$schema_note": "Wave 0 guard-list ratchet for #121 / #119. CI fails if a listed test node or doc heading disappears without this file also changing in the same PR. Additive only: removing an entry requires an explicit #121 note.",
   "version": 1,
-  "updated": "2026-12-03",
+  "updated": "2026-12-11",
   "issue": 121,
   "wave": 0,
   "tests": [
@@ -208,6 +208,18 @@
       "file": "tests/test_timeline.py",
       "node": "test_timeline_bar_fill_falls_back_to_light_without_theme",
       "why": "Candidate 15 — barFill without a theme layer returns the light fills"
+    },
+    {
+      "id": "theme-colors-content-pin",
+      "file": "tests/test_style_budget.py",
+      "node": "test_theme_colors_js_matches_pinned_hash",
+      "why": "Candidate 21 — theme-colors.js is excluded from js_hex; its content is hash-pinned so a hex literal cannot be added silently (drift detection, same-PR pin update relies on review)"
+    },
+    {
+      "id": "guard-checklist-file-exists",
+      "file": "tests/test_style_budget.py",
+      "node": "test_guard_checklist_file_exists",
+      "why": "Candidate 21 / R9b — deleting test_guard_checklist.py must fail in a different file, not remove the guard silently"
     }
   ],
   "doc_headings": [
