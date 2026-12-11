@@ -77,7 +77,9 @@ checks each case, but deleting a case or reordering the book is not
 detected. Sealing and verification both run the case validators:
 ``model_copy`` skips them, so a case assembled that way could otherwise
 carry a self-consistent seal over an illegal history chain. History
-timestamps must not go backwards along the chain, and a ``-00:00``
+timestamps must not go backwards along the chain, ``updated_at`` must
+not precede ``created_at``, the chain must sit between those two
+stamps, a write must not move ``updated_at`` backwards, and a ``-00:00``
 offset (RFC 3339 "local offset unknown", not UTC) is rejected wherever
 a timestamp is parsed.
 
@@ -315,6 +317,10 @@ class Case(BaseModel):
             raise ValueError("updated_at is required")
         _check_iso(self.created_at, "created_at")
         _check_iso(self.updated_at, "updated_at")
+        if _parse_iso(self.updated_at) < _parse_iso(self.created_at):
+            raise ValueError(
+                f"updated_at {self.updated_at!r} is before created_at {self.created_at!r}"
+            )
         self._check_history()
         return self
 
@@ -326,10 +332,12 @@ class Case(BaseModel):
         must be one of ``TRANSITIONS``. A chain that is continuous but
         uses a forbidden edge is still rejected. Timestamps must not go
         backwards along the chain (equal instants are allowed: two moves
-        can share one stamp). The seal does not cover timestamps, so
-        this guards the chain's relative order only: it does not anchor
-        the chain to ``created_at``, and re-dating every timestamp
-        together still passes — trustworthy times need another source.
+        can share one stamp), and the chain is anchored to the case
+        stamps: the creation event cannot predate ``created_at`` and
+        the last event cannot postdate ``updated_at``. The seal does
+        not cover timestamps, so this guards relative order only:
+        re-dating every timestamp together still passes — trustworthy
+        times need another source.
         """
         if not self.history:
             if self.status != "open":
@@ -359,6 +367,14 @@ class Case(BaseModel):
             previous_at = at
             previous_at_raw = event.at
             previous = event.status
+        if _parse_iso(first.at) < _parse_iso(self.created_at):
+            raise ValueError(
+                f"history starts at {first.at!r}, before created_at {self.created_at!r}"
+            )
+        if _parse_iso(self.history[-1].at) > _parse_iso(self.updated_at):
+            raise ValueError(
+                f"history ends at {self.history[-1].at!r}, after updated_at {self.updated_at!r}"
+            )
         if self.history[-1].status != self.status:
             raise ValueError(
                 f"history ends at {self.history[-1].status!r} but status is {self.status!r}"
@@ -426,6 +442,26 @@ class Case(BaseModel):
         # the unvalidated object would bless seals sealed() never mints.
         return self.content_hash == (
             "sha256:" + hashlib.sha256(canonical_json(validated.body()).encode("utf-8")).hexdigest()
+        )
+
+
+def _check_stamp_not_backwards(case: Case, stamp: str) -> None:
+    """A write may not move ``updated_at`` backwards.
+
+    The case validator anchors ``updated_at`` to ``created_at`` and to
+    the history chain, but it cannot see the previous ``updated_at``:
+    a note stamped after creation yet before the last update would
+    still pass it while making the case look older than it is
+    (``lots()`` reports ``latest_updated_at``). Equal stamps are
+    allowed, matching the history rule.
+    """
+    _check_iso(stamp, "at")
+    if _parse_iso(stamp) < _parse_iso(case.updated_at):
+        raise ValueError(
+            f"{case.case_id}: at {stamp!r} is before the last update "
+            f"{case.updated_at!r}; updated_at must not go backwards "
+            "(pass an explicit at at or after the last update, or "
+            "check the clock that produced the stamp)"
         )
 
 
@@ -653,6 +689,7 @@ class CaseBook(BaseModel):
                 f"allowed from {case.status}: {', '.join(allowed) or 'none'}"
             )
         stamp = at or _now_iso()
+        _check_stamp_not_backwards(case, stamp)
         # An open case may have no history yet. The first move records the
         # creation event so the stored chain still starts there.
         history = case.history
@@ -680,6 +717,7 @@ class CaseBook(BaseModel):
             raise ValueError("note must not be empty")
         case = self.get(case_id)
         stamp = at or _now_iso()
+        _check_stamp_not_backwards(case, stamp)
         updated = _commit_case(
             case.model_copy(
                 update={
