@@ -75,15 +75,17 @@ def build_policy(
             raise ValueError(
                 f"class_tier ceil for {order_class!r} must be 0, 1, or 2; got {tier!r}"
             )
-    draft = {
+    bands_sorted: dict[str, str] = dict(sorted(bands.items()))
+    tiers_sorted: dict[str, int] = {key: tiers[key] for key in sorted(tiers)}
+    draft: dict[str, Any] = {
         "policy_id": policy_id,
-        "band_floor_by_class": dict(sorted(bands.items())),
-        "class_tier_ceil_by_class": {key: tiers[key] for key in sorted(tiers)},
+        "band_floor_by_class": bands_sorted,
+        "class_tier_ceil_by_class": tiers_sorted,
     }
     return PriorityPolicyPack(
         policy_id=policy_id,
-        band_floor_by_class=draft["band_floor_by_class"],
-        class_tier_ceil_by_class=draft["class_tier_ceil_by_class"],
+        band_floor_by_class=bands_sorted,
+        class_tier_ceil_by_class=tiers_sorted,
         content_hash=_hash_payload(draft),
     )
 
