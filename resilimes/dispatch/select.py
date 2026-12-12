@@ -129,7 +129,20 @@ def _select_lots_detailed(
     asks for it (shadow comparison). Building or emitting it is pure
     observation: a failure drops the record/detail, counts a recorder
     drop when a recorder is attached, and never changes the decision.
+
+    ``sim.opt_chooser``, when set, replaces this decision. The attribute is
+    absent on every default run, and the branch below is then not taken.
     """
+    chooser = getattr(sim, "opt_chooser", None)
+    if chooser is not None:
+        try:
+            picked, wake, reason = chooser(sim, tool, moment)
+        except Exception:
+            errors = getattr(sim, "opt_errors", None)
+            if isinstance(errors, list):
+                errors.append("engine_error")
+        else:
+            return list(picked), wake, reason, None, None
     t0 = time.perf_counter()
     fam = sim.fab.tool_family[tool]
     # S2 decision recording (pure observation; see module docstring). The
@@ -403,6 +416,11 @@ def _select_lots_detailed(
     gates[GATE_QTIME] = qtime_stopped
     gates[GATE_DOWNSTREAM] = downstream_stopped
     funnel["feasible"] = len(feasible)
+    # Opt-in only: a chooser that re-ranks copies this list. Default runs
+    # leave the attribute unset, so this is a single empty check.
+    probe = getattr(sim, "_opt_probe", None)
+    if probe is not None:
+        probe.extend(feasible)
     if gated:
         sim.gated += 1
     if skipped:
