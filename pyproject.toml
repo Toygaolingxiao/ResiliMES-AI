@@ -26,6 +26,9 @@ dev = [
 solver = [
     "ortools>=9.11",
 ]
+drl = [
+    "torch>=2.2",
+]
 
 [project.scripts]
 resilimes = "resilimes.__main__:main"
@@ -69,5 +72,5 @@ warn_unused_configs = true
 plugins = ["pydantic.mypy"]
 
 [[tool.mypy.overrides]]
-module = ["openai.*", "dotenv.*", "requests.*", "uvicorn.*", "redis.*"]
+module = ["openai.*", "dotenv.*", "requests.*", "uvicorn.*", "redis.*", "torch", "torch.*"]
 ignore_missing_imports = true
