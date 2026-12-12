@@ -21,6 +21,7 @@ FORBIDDEN = (
     "resilimes.agents",
     "resilimes.kernel",
     "resilimes.domain",
+    "resilimes.optimize",
     "resilimes.insight",
     "resilimes.evidence",
     "resilimes.llm",
