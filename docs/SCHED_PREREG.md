@@ -58,7 +58,9 @@ hypothesis must state their detectability.
    `docs/prereg/<claim_id>.prereg.json`. The comparison is two named
    arms — candidate vs reference, each a policy plus a parameter
    pack — so a same-policy two-pack claim (S5: passthrough vs CONWIP)
-   measures the change itself. Strong baselines **fifo / edd / cr /
+   measures the change itself. The two arms must actually differ:
+   same policy plus same pack hash is an A/A comparison and cannot
+   register. Strong baselines **fifo / edd / cr /
    smt_rule** are required in the same table (§8.5) but are not the
    paired reference unless registered as the reference arm.
    Required content: hypothesis; change summary; both arms (policy +
@@ -70,6 +72,9 @@ hypothesis must state their detectability.
    never folded into a total score, §8.6), plus reported metrics —
    metric names are whitelisted against `RunResult` fields, so a
    typo is rejected at registration, not after the seeds are spent;
+   context fields (`due_in_horizon`, `already_late`,
+   `dispatch_decisions`, `sibling_starts`, `qtime_gates`) may only
+   be reported, never primary or guardrail;
    minimum effect; compute budget (tuning claims disclose total
    evaluation count and baseline compute parity, §8.5);
    reproduction tolerance (§8.9); `registered_by` / `approved_by`;

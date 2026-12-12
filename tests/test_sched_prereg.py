@@ -482,3 +482,37 @@ def test_result_values_must_be_numeric_and_in_range():
     result = _jittered_result(prereg, ["48.0"] * 5)
     with pytest.raises(ValueError, match="numeric"):
         evaluate(prereg, result)
+
+
+def test_aa_arms_cannot_register_as_a_claim():
+    report = make_prereg(
+        candidate_arm=Arm("candidate", "resilimes", "params/v1", PACK_HASH),
+        reference_arm=Arm("reference", "resilimes", "params/v1", PACK_HASH),
+    ).validate()
+    assert any("A/A" in e for e in report.errors)
+
+
+def test_context_metrics_cannot_be_primary_or_guardrail():
+    report = make_prereg(
+        metrics=(
+            MetricSpec("due_in_horizon", "primary", "higher", "lots"),
+            MetricSpec("qtime_violations", "guardrail", "lower", "count"),
+        )
+    ).validate()
+    assert any("context field" in e for e in report.errors)
+
+
+def test_registry_use_must_reserve_seeds_and_outcome_is_terminal():
+    registry = SeedRegistry.fresh()
+    registry.register_held_out((14, 15, 16, 17, 18))
+    with pytest.raises(ValueError, match="at least one seed"):
+        registry.record_use("claim-a", "sha256:" + "b" * 64, (), used_at="now")
+    registry.record_use(
+        "claim-a",
+        "sha256:" + "b" * 64,
+        (14, 15, 16, 17, 18),
+        used_at="2026-12-12T02:00:00+09:00",
+    )
+    registry.mark_outcome("claim-a", "completed")
+    with pytest.raises(ValueError, match="terminal"):
+        registry.mark_outcome("claim-a", "abandoned")

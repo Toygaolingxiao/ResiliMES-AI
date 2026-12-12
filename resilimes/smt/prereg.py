@@ -77,6 +77,7 @@ from typing import Any
 from resilimes.explain.schema import canonical_json, content_hash
 
 __all__ = [
+    "CONTEXT_ONLY_METRICS",
     "DEV_SEEDS",
     "HELD_OUT_SEEDS",
     "KNOWN_METRICS",
@@ -153,6 +154,17 @@ KNOWN_METRICS = (
     "mean_x_factor",
     "qtime_gates",
     "recleans",
+)
+# Context fields describe the book or the amount of dispatch activity;
+# they are not intervention outcomes and may only be reported.
+CONTEXT_ONLY_METRICS = frozenset(
+    {
+        "due_in_horizon",
+        "already_late",
+        "dispatch_decisions",
+        "sibling_starts",
+        "qtime_gates",
+    }
 )
 
 DUE_LOTS_PER_SEED = 56
@@ -382,6 +394,14 @@ class Preregistration:
             errors.append("candidate and reference arms need distinct names")
         if self.candidate_arm == self.reference_arm:
             errors.append("candidate and reference arms are identical")
+        if (
+            self.candidate_arm.policy == self.reference_arm.policy
+            and self.candidate_arm.pack_hash == self.reference_arm.pack_hash
+        ):
+            errors.append(
+                "candidate and reference arms have the same policy and pack hash; "
+                "an A/A comparison cannot register as a claim"
+            )
         if self.candidate_arm.name in self.baseline_policies or (
             self.reference_arm.name in self.baseline_policies
         ):
@@ -397,11 +417,15 @@ class Preregistration:
         unknown = [b for b in self.baseline_policies if b not in KNOWN_POLICIES]
         if unknown:
             errors.append(f"unknown baseline policies: {', '.join(unknown)}")
+        if len(set(self.baseline_policies)) != len(self.baseline_policies):
+            errors.append("baseline_policies must not contain duplicates")
 
         dev = set(self.dev_seeds)
         held = set(self.held_out_seeds)
         if len(dev) != len(self.dev_seeds) or len(held) != len(self.held_out_seeds):
             errors.append("seed sets must not contain duplicates")
+        if not dev:
+            errors.append("dev_seeds must not be empty")
         if not dev <= set(DEV_SEEDS):
             errors.append(f"dev_seeds must come from the dev pool {DEV_SEEDS}")
         if len(held) < MIN_HELD_OUT_SEEDS:
@@ -433,6 +457,11 @@ class Preregistration:
                 errors.append(f"metric {m.name!r} is not a RunResult field the engine produces")
             if m.role not in ("primary", "guardrail", "reported"):
                 errors.append(f"metric {m.name}: unknown role {m.role!r}")
+            if m.name in CONTEXT_ONLY_METRICS and m.role in ("primary", "guardrail"):
+                errors.append(
+                    f"metric {m.name} is a context field, not an intervention "
+                    "outcome; it may only be reported"
+                )
             if m.direction not in ("higher", "lower"):
                 errors.append(f"metric {m.name}: direction must be higher|lower")
             elif m.name in METRIC_DIRECTIONS and m.direction != METRIC_DIRECTIONS[m.name]:
@@ -595,6 +624,10 @@ class SeedRegistry:
             )
         if not _HASH_RE.match(prereg_hash):
             raise ValueError("prereg_hash must be 'sha256:<64 hex>'")
+        if not seeds:
+            raise ValueError("held-out use must reserve at least one seed")
+        if not str(used_at).strip():
+            raise ValueError("used_at must be non-empty")
         if len(set(seeds)) != len(seeds):
             raise ValueError("duplicate seeds in use record")
         for seed in seeds:
@@ -624,6 +657,11 @@ class SeedRegistry:
             raise ValueError(f"unknown outcome status {status!r}")
         for entry in self.uses:
             if entry["claim_id"] == claim_id:
+                if entry.get("status") != "reserved":
+                    raise ValueError(
+                        f"held-out use for claim {claim_id!r} is already "
+                        f"{entry.get('status')!r}; outcome status is terminal"
+                    )
                 entry["status"] = status
                 return
         raise ValueError(f"no held-out use recorded for claim {claim_id!r}")
