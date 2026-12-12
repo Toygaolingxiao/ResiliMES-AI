@@ -20,7 +20,7 @@
 
 下面几条是硬约束，实现违反任何一条就停，不合入。
 
-1. 新行为全部可选。环境变量 `RESILIMES_OPT_ENGINE` 未设置或等于 `off` 时，引擎不参与决策。合法值只有 `off`、`heuristic`、`exact`、`drl`。其他值直接报错。
+1. 新行为全部可选。环境变量 `RESILIMES_OPT_ENGINE` 未设置或等于 `off` 时，引擎不参与决策。合法值只有 `off`、`heuristic`、`exact`、`drl`。其他值直接报错。现状（2026-12-12）：生产入口无人调用 `EngineConfig.from_env()`，单独设置该变量不会装上 chooser；只有脚本/测试显式 `install()` 才生效。接线与否是 Issue #202 重构的待决项，在此之前不要把该变量当作可用开关。
 2. 种子 1 和 2、24 小时、默认 plan 模式（不设置 `RESILIMES_SCHED_MODE`）的 KPI 必须与改动前一致。`kpi-baseline` 锁定的 7 天 plan+hard 数字（种子 1–3）和 `benchmark_ci_lock.json` 的 48 小时数字同样不许漂。漂了就停下来报告，不改基线、不合入。
 3. 全套测试在默认 plan 模式和 `RESILIMES_SCHED_MODE=strict_qtime` 下都要通过。
 4. `resilimes.explain` 仍然可以单独安装。优化包可以调用解释层的公开接口；解释层不许 import `resilimes.optimize`、仿真器或求解器。
@@ -416,7 +416,7 @@ action_mask() -> 长度固定的布尔向量
 
 - 动作掩码在 `step` 里强制执行：非法动作不进入仿真，记 `fallback_reason = masked`，改由启发式选。
 - 策略抛错、或最大概率低于 `min_confidence`（默认 0.0，即默认只拦非法动作；调用方可抬高）：同样退回，记 `policy_error` 或 `low_confidence`。
-- 网络从不写入默认仿真。只有 `RESILIMES_OPT_ENGINE=drl` 才会装上 chooser。
+- 网络从不写入默认仿真。现状下只有显式 `install(mode="drl", policy=...)` 才会装上 chooser；`RESILIMES_OPT_ENGINE=drl` 单独设置不生效（生产入口未接线，见不变量 1）。
 - 训练是离线脚本。推理若启用，用 argmax，不再采样。
 
 ### 训练与评估
