@@ -129,6 +129,16 @@ def test_unfalsifiable_min_effect_is_an_error_below_noise_floor():
     assert any("noise" in w for w in report.warnings)
 
 
+def test_non_48h_on_time_claim_warns_noise_floor_unchecked():
+    # The unfalsifiable gate is calibrated for 48h/56 due lots only; a
+    # shorter horizon must not silently bypass it (GDPO 24h claim).
+    report = make_prereg(horizon_sec=24 * 3600.0, min_effect=6.0).validate()
+    assert report.ok, report.errors
+    assert any("noise floor is calibrated only" in w for w in report.warnings)
+    report48 = make_prereg(min_effect=6.0).validate()
+    assert not any("noise floor is calibrated only" in w for w in report48.warnings)
+
+
 def test_exactly_one_primary_metric_and_qtime_guardrail_required():
     report = make_prereg(
         metrics=(MetricSpec("on_time_pct", "reported", "higher", "pp"),)
