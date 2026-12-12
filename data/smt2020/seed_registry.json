@@ -1,0 +1,25 @@
+{
+  "dev_seeds": [
+    1,
+    2,
+    3,
+    4,
+    5
+  ],
+  "prior_exposure": [
+    {
+      "claim_cycle": null,
+      "seeds": [
+        9,
+        10,
+        11,
+        12,
+        13
+      ],
+      "source": "pre-S4 studies qtime_study / freeze_study ran held-out seeds 9-13 and published aggregates"
+    }
+  ],
+  "registered_held_out": [],
+  "schema": "seed-registry/v1",
+  "uses": []
+}
