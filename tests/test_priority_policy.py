@@ -7,6 +7,7 @@ import pytest
 from resilimes.planning import from_planning_output, priority_from_lot_baseline
 from resilimes.priority import (
     OverrideRecord,
+    PriorityPolicyPack,
     apply_overrides,
     build_policy,
     empty_policy,
@@ -100,3 +101,20 @@ def test_policy_changes_content_hash() -> None:
     )
     shifted = from_baseline(baseline, policy=policy)
     assert plain.content_hash != shifted.content_hash
+
+
+def test_policy_mappings_are_frozen_and_hash_is_checked() -> None:
+    baseline = _small_baseline(4)
+    policy = build_policy(
+        policy_id="policy/frozen",
+        band_floor_by_class={"normal": "critical"},
+    )
+    with pytest.raises(TypeError):
+        policy.band_floor_by_class["hot"] = "critical"  # type: ignore[index]
+    stale = PriorityPolicyPack(
+        policy_id="policy/frozen",
+        band_floor_by_class={"normal": "critical", "hot": "critical"},
+        content_hash=policy.content_hash,
+    )
+    with pytest.raises(ValueError, match="content_hash"):
+        from_baseline(baseline, policy=stale)

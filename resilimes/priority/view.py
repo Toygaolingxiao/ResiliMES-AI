@@ -26,6 +26,7 @@ from resilimes.priority.policy import (
     apply_band_floor,
     apply_class_tier_ceil,
     empty_policy,
+    validate_policy,
 )
 from resilimes.priority.tiers import class_tier
 
@@ -207,7 +208,7 @@ def from_baseline(
 ) -> PriorityView:
     """Freeze a PriorityView from baseline, optional shift policy, and overrides."""
     moment = baseline.as_of if as_of is None else as_of
-    pack = empty_policy() if policy is None else policy
+    pack = empty_policy() if policy is None else validate_policy(policy)
     records: tuple[OverrideRecord, ...] = tuple(overrides or ())
     for record in records:
         validate_override(record)

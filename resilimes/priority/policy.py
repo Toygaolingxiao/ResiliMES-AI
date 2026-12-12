@@ -9,6 +9,7 @@ from __future__ import annotations
 import hashlib
 from collections.abc import Mapping
 from dataclasses import dataclass, field
+from types import MappingProxyType
 from typing import Any
 
 from resilimes.explain.schema import canonical_json
@@ -84,10 +85,30 @@ def build_policy(
     }
     return PriorityPolicyPack(
         policy_id=policy_id,
-        band_floor_by_class=bands_sorted,
-        class_tier_ceil_by_class=tiers_sorted,
+        band_floor_by_class=MappingProxyType(bands_sorted),
+        class_tier_ceil_by_class=MappingProxyType(tiers_sorted),
         content_hash=_hash_payload(draft),
     )
+
+
+def validate_policy(pack: PriorityPolicyPack) -> PriorityPolicyPack:
+    """Return a frozen copy, refusing invalid or hash-stale packs.
+
+    ``build_policy`` is the normal constructor, but the dataclass can
+    also be built directly. Rebuilding here keeps a hand-built or
+    mutated pack from entering a PriorityView under a hash that no
+    longer describes its contents.
+    """
+    rebuilt = build_policy(
+        policy_id=pack.policy_id,
+        band_floor_by_class=dict(pack.band_floor_by_class),
+        class_tier_ceil_by_class=dict(pack.class_tier_ceil_by_class),
+    )
+    if rebuilt.content_hash != pack.content_hash:
+        raise ValueError(
+            "policy content_hash does not match policy contents; build the pack with build_policy()"
+        )
+    return rebuilt
 
 
 def apply_band_floor(*, band: str, floor: str | None) -> str:

@@ -18,6 +18,7 @@ from resilimes.priority.policy import (
     PriorityPolicyPack,
     build_policy,
     empty_policy,
+    validate_policy,
 )
 from resilimes.priority.tiers import CLASS_TIER, class_tier, tiered_key
 from resilimes.priority.view import (
@@ -50,4 +51,5 @@ __all__ = [
     "tiered_key",
     "urgency_key_of",
     "validate_override",
+    "validate_policy",
 ]
