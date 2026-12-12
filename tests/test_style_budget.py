@@ -593,3 +593,130 @@ def test_timeline_fill_fallback_matches_tokens() -> None:
         assert fallback[state].lower() == token_value, (
             f"FILL_FALLBACK[{state}]={fallback[state]} != token {token_value}"
         )
+
+
+# Candidate 21 / R7 — inline styles are outside the CSS/JS counters.
+# Product HTML currently carries none; pin that, and pin the one JS
+# carrier (overview.js el() + its style: call sites) as a ratchet so
+# growth is a deliberate, reviewed edit. docs/ (deck, feedback) is out
+# of scope by decision recorded in docs/design/KNOWN_LIMITS.md §2.1;
+# runtime node.style.* geometry assignments are likewise not banned.
+_PRODUCT_HTML = frozenset(
+    {
+        "index.html",
+        "page.html",
+        "product/ai/ai.html",
+        "product/cases/cases.html",
+        "product/import/import.html",
+        "product/quality/quality.html",
+        "product/report/report.html",
+        "product/timeline/timeline.html",
+        "product/verify/verify.html",
+        "product/workshop/workshop.html",
+    }
+)
+
+
+def test_product_html_has_no_inline_styles() -> None:
+    """Candidate 21 / R7: no <style> blocks or style= attrs in product HTML."""
+    import re
+
+    static = ROOT / "resilimes" / "demo" / "static"
+    found = {
+        str(path.relative_to(static))
+        for path in static.rglob("*")
+        if path.is_file() and path.suffix.lower() in {".html", ".htm", ".xhtml"}
+    }
+    assert found == set(_PRODUCT_HTML), (
+        f"product HTML set drifted: added={sorted(found - _PRODUCT_HTML)} "
+        f"removed={sorted(_PRODUCT_HTML - found)}; register new pages here "
+        "in the same PR so they enter the inline-style scan"
+    )
+    offenders: list[str] = []
+    for rel in sorted(found):
+        text = (static / rel).read_text(encoding="utf-8")
+        if re.search(r"<\s*style\b", text, flags=re.IGNORECASE):
+            offenders.append(f"{rel}: <style> block")
+        if re.search(r"(?<![-\w])style\s*=", text, flags=re.IGNORECASE):
+            offenders.append(f"{rel}: style= attribute")
+    assert not offenders, (
+        "inline styles escape the style counters; move them to a counted "
+        "stylesheet:\n" + "\n".join(offenders)
+    )
+
+
+def test_overview_inline_style_carrier_is_pinned() -> None:
+    """Candidate 21 / R7: the JS inline-style carrier must not grow silently."""
+    import re
+
+    static = ROOT / "resilimes" / "demo" / "static"
+    carriers = {
+        str(path.relative_to(static))
+        for path in static.rglob("*")
+        if path.is_file()
+        and path.suffix.lower() in {".js", ".mjs", ".cjs"}
+        and re.search(
+            r"setAttribute(?:NS)?\s*(?:/\*.*?\*/\s*)?\([^)]*?[\"'`]style[\"'`]",
+            path.read_text(encoding="utf-8"),
+            flags=re.IGNORECASE | re.DOTALL,
+        )
+    }
+    assert carriers == {"workshop/overview/overview.js"}, (
+        f"setAttribute('style', ...) carriers drifted: {sorted(carriers)}; "
+        "a new carrier needs the same ratchet treatment in the same PR"
+    )
+    overview = (static / "workshop/overview/overview.js").read_text(encoding="utf-8")
+    sites = len(re.findall(r"[\"'`]?\bstyle[\"'`]?\s*:", overview, flags=re.IGNORECASE))
+    assert sites <= 20, (
+        f"overview.js style: call sites grew to {sites} (pinned at 20); "
+        "prefer a class in a counted stylesheet, or raise the pin with "
+        "the reason stated in the PR body"
+    )
+
+
+def test_js_inline_style_carriers_are_pinned() -> None:
+    """Candidate 21 / R7: JS string inline styles must not grow silently.
+
+    Covers innerHTML-style ``style=`` / ``<style`` literals in JS strings
+    (pinned per file) and the cssText/setProperty/createElement('style')
+    family (currently zero). Runtime node.style.* assignments and
+    string-concatenation carriers remain out of scope; see
+    docs/design/KNOWN_LIMITS.md section 2.1.
+    """
+    import re
+
+    static = ROOT / "resilimes" / "demo" / "static"
+    symlinks = [str(path.relative_to(static)) for path in static.rglob("*") if path.is_symlink()]
+    assert not symlinks, f"symlinks under static/ escape the scan: {symlinks}"
+    style_sites: dict[str, int] = {}
+    style_blocks: dict[str, int] = {}
+    dom_apis: dict[str, int] = {}
+    for path in static.rglob("*"):
+        if not path.is_file() or path.suffix.lower() not in {".js", ".mjs", ".cjs"}:
+            continue
+        rel = str(path.relative_to(static))
+        text = path.read_text(encoding="utf-8")
+        n = len(re.findall(r"(?<![-\w])style\s*=", text, flags=re.IGNORECASE))
+        if n:
+            style_sites[rel] = n
+        n = len(re.findall(r"<\s*style\b", text, flags=re.IGNORECASE))
+        if n:
+            style_blocks[rel] = n
+        n = len(
+            re.findall(
+                r"cssText|setProperty\s*\(|createElement\s*\(\s*[\"'`]style[\"'`]"
+                r"|adoptedStyleSheets|insertRule\s*\(",
+                text,
+            )
+        )
+        if n:
+            dom_apis[rel] = n
+    assert style_sites == {"workshop/console/console.js": 1}, (
+        f"JS inline style= sites drifted: {style_sites}; prefer a class in "
+        "a counted stylesheet, or update the pin with the reason in the PR body"
+    )
+    assert not style_blocks, f"<style> literals in JS strings: {style_blocks}"
+    assert not dom_apis, (
+        f"cssText/setProperty/createElement('style') family appeared: {dom_apis}; "
+        "pin it deliberately in the same PR if it is intended"
+    )
