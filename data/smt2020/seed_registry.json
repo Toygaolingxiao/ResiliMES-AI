@@ -19,7 +19,27 @@
       "source": "pre-S4 studies qtime_study / freeze_study ran held-out seeds 9-13 and published aggregates"
     }
   ],
-  "registered_held_out": [],
+  "registered_held_out": [
+    14,
+    15,
+    16,
+    17,
+    18
+  ],
   "schema": "seed-registry/v1",
-  "uses": []
+  "uses": [
+    {
+      "claim_id": "gdpo-dispatch-24h",
+      "prereg_hash": "sha256:1b0dd9439e40005b62061334ec6bbd7a1aa9a108c24ecb08a4a516fefc56b93e",
+      "seeds": [
+        14,
+        15,
+        16,
+        17,
+        18
+      ],
+      "status": "reserved",
+      "used_at": "2026-12-12T06:47:14+00:00"
+    }
+  ]
 }
