@@ -220,6 +220,24 @@
       "file": "tests/test_style_budget.py",
       "node": "test_guard_checklist_file_exists",
       "why": "Candidate 21 / R9b — deleting test_guard_checklist.py must fail in a different file, not remove the guard silently"
+    },
+    {
+      "id": "product-html-no-inline-styles",
+      "file": "tests/test_style_budget.py",
+      "node": "test_product_html_has_no_inline_styles",
+      "why": "Candidate 21 / R7 — product HTML must not gain <style> blocks or style= attributes, which escape the CSS/JS style counters"
+    },
+    {
+      "id": "overview-inline-style-carrier-pinned",
+      "file": "tests/test_style_budget.py",
+      "node": "test_overview_inline_style_carrier_is_pinned",
+      "why": "Candidate 21 / R7 — overview.js is the only setAttribute(\"style\") carrier and its style: call sites are ratchet-pinned at 20"
+    },
+    {
+      "id": "js-inline-style-carriers-pinned",
+      "file": "tests/test_style_budget.py",
+      "node": "test_js_inline_style_carriers_are_pinned",
+      "why": "Candidate 21 / R7 — JS string inline style= sites are pinned per file (console.js: 1), <style> literals and cssText/setProperty/createElement(style) stay at zero, no symlinks under static/"
     }
   ],
   "doc_headings": [
