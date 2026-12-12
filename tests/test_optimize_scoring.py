@@ -305,17 +305,22 @@ def test_provenance_is_registered_on_the_explain_registry() -> None:
     assert provenance.source == "rule"
 
 
-def test_engine_off_is_a_no_op_and_exact_falls_back() -> None:
+def test_engine_off_is_a_no_op_and_exact_falls_back(monkeypatch: pytest.MonkeyPatch) -> None:
     assert dispatch(EngineConfig(mode="off")).used is False
     profile = _profile(weights=(("priority", 1.0),))
     ctx = make_context(0.0, 0, profile, (_lot(3, priority_tier=0), _lot(4, priority_tier=2)))
     outcome = dispatch(EngineConfig(mode="heuristic"), ctx)
     assert outcome.used and outcome.lot == 3 and outcome.source == "rule"
+    monkeypatch.setattr("resilimes.optimize.exact.ortools_available", lambda: False)
     exact = dispatch(EngineConfig(mode="exact"), ctx)
     assert exact.source == "fallback"
     assert exact.provenance is not None
     assert exact.provenance.fallback_reason == "unavailable"
     assert exact.lot == 3
+    drl = dispatch(EngineConfig(mode="drl"), ctx)
+    assert drl.source == "fallback"
+    assert drl.provenance is not None
+    assert drl.provenance.fallback_reason == "unavailable"
 
 
 def test_importing_optimize_does_not_import_the_simulator() -> None:
