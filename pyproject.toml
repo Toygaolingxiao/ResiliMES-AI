@@ -29,6 +29,9 @@ solver = [
 drl = [
     "torch>=2.2",
 ]
+data = [
+    "pyarrow>=17.0",
+]
 
 [project.scripts]
 resilimes = "resilimes.__main__:main"

@@ -21,7 +21,9 @@ The detailed generic decision logic for all 33 constraint classes now lives in
 [`docs/design/CONSTRAINT_SEMANTICS.md`](design/CONSTRAINT_SEMANTICS.md). That
 document is the implementation contract for masks, state transitions, boundary
 conditions, missing-data policy, and validator tests; this file remains the
-reuse/coverage map.
+reuse/coverage map. The typed columnar replacement for the CSV-folder input
+shape is specified and implemented in [`docs/design/DATA_SCHEMA.md`](design/DATA_SCHEMA.md)
+and `resilimes/schema/`.
 
 ## 1. KPI modules (`apps/kpi/kpi_engine/src/kpi_modules/`)
 
