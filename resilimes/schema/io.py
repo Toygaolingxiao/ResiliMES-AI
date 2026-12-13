@@ -13,6 +13,7 @@ from typing import Any
 
 from .arrow import arrow_schema, require_pyarrow
 from .catalog import Dataset, DataType, get_dataset
+from .validate import validate_table
 
 DEFAULT_BATCH_SIZE = 65_536
 DEFAULT_ROW_GROUP_SIZE = 131_072
@@ -20,6 +21,25 @@ DEFAULT_ROW_GROUP_SIZE = 131_072
 
 def _ds(dataset: Dataset | str) -> Dataset:
     return get_dataset(dataset) if isinstance(dataset, str) else dataset
+
+
+def _prepare(table: Any, ds: Dataset) -> Any:
+    """Cast to the catalog schema, then refuse to write invalid data.
+
+    Writing without this gate silently corrupts non-nullable nulls:
+    Parquet round-trips a null timestamp as the 1970 epoch (and null
+    ints/bools as 0/False), after which validate_table reports no
+    issue. Validation must therefore happen before the write, on the
+    cast table that will actually be stored.
+    """
+    expected = arrow_schema(ds)
+    if table.schema.remove_metadata() != expected.remove_metadata():
+        table = table.cast(expected)
+    issues = validate_table(table, ds)
+    if issues:
+        detail = "; ".join(f"{i.code}: {i.message}" for i in issues)
+        raise ValueError(f"refusing to write invalid {ds.name} table: {detail}")
+    return table
 
 
 def write_parquet(
@@ -36,9 +56,7 @@ def write_parquet(
     import pyarrow.parquet as pq
 
     ds = _ds(dataset)
-    expected = arrow_schema(ds)
-    if table.schema.remove_metadata() != expected.remove_metadata():
-        table = table.cast(expected)
+    table = _prepare(table, ds)
     out = Path(path)
     out.parent.mkdir(parents=True, exist_ok=True)
     pq.write_table(
@@ -67,9 +85,7 @@ def write_dataset(
     import pyarrow.dataset as pads
 
     ds = _ds(dataset)
-    expected = arrow_schema(ds)
-    if table.schema.remove_metadata() != expected.remove_metadata():
-        table = table.cast(expected)
+    table = _prepare(table, ds)
     out = Path(root) / ds.name
     out.mkdir(parents=True, exist_ok=True)
     pads.write_dataset(
