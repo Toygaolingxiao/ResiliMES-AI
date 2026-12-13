@@ -1,6 +1,16 @@
 # ResiliMES data schema and columnar IO
 
-Status: implemented contract in `resilimes/schema/`.
+Status: contract + IO library in `resilimes/schema/`, **not yet wired into
+the engine**. Nothing in dispatch, KPI, RL, or the simulator imports it yet,
+and existing CSV readers remain the production input path. Statements below
+in the present tense ("uses Parquet at runtime", "the engine never…")
+describe the target contract once ingest is migrated, not current runtime
+behaviour. `validate_table` is a structural check only (columns, types,
+non-nullable nulls, duplicate primary keys, start/end intervals); it does
+not check foreign keys, enum/value ranges, or single-snapshot purity, and
+there is no `unknown` verdict path yet. The write path
+(`write_parquet`/`write_dataset`) validates before writing and refuses
+invalid tables.
 
 ## Why CSV is not the runtime format
 
