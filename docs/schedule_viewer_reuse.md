@@ -17,6 +17,12 @@ Legend for "ResiliMES": **sim** = enforced while dispatching (`simulate.py`, `fa
 **check** = verified after the run (`resilimes/smt/invariants.py`, `check_trace`);
 **n/a** = SMT2020 has no data for it; **missing** = could apply, not modelled.
 
+The detailed generic decision logic for all 33 constraint classes now lives in
+[`docs/design/CONSTRAINT_SEMANTICS.md`](design/CONSTRAINT_SEMANTICS.md). That
+document is the implementation contract for masks, state transitions, boundary
+conditions, missing-data policy, and validator tests; this file remains the
+reuse/coverage map.
+
 ## 1. KPI modules (`apps/kpi/kpi_engine/src/kpi_modules/`)
 
 All take SV's `schedule_df` (one row per lot-step: lot, equipment, start, end, setup,
