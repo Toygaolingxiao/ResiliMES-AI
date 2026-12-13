@@ -2,8 +2,6 @@ import pytest
 
 from resilimes.schema import DATASETS, INPUT_DATASETS, OUTPUT_DATASETS, get_dataset
 
-pa = pytest.importorskip("pyarrow")
-
 
 def test_catalog_covers_input_and_output_without_duplicate_names():
     assert len(DATASETS) == len({d.name for d in DATASETS})
@@ -24,6 +22,7 @@ def test_wide_matrix_is_normalised_to_long_form():
 
 
 def test_parquet_projection_filter_and_validation(tmp_path):
+    pytest.importorskip("pyarrow")
     import pyarrow.dataset as pads
 
     from resilimes.schema.benchmark import synthetic_schedule_events
@@ -45,6 +44,7 @@ def test_parquet_projection_filter_and_validation(tmp_path):
 
 
 def test_validation_rejects_nulls_duplicates_and_bad_intervals():
+    pytest.importorskip("pyarrow")
     from resilimes.schema.io import table_from_records
     from resilimes.schema.validate import validate_table
 
@@ -72,6 +72,7 @@ def test_validation_rejects_nulls_duplicates_and_bad_intervals():
 
 
 def test_benchmark_smoke(tmp_path):
+    pytest.importorskip("pyarrow")
     from resilimes.schema.benchmark import run_benchmark
 
     result = run_benchmark(tmp_path, rows=5_000)
@@ -79,3 +80,30 @@ def test_benchmark_smoke(tmp_path):
     assert result["parquet_rows"] == 5_000
     assert result["parquet_bytes"] > 0
     assert result["csv_bytes"] > 0
+
+
+def test_write_refuses_non_nullable_nulls(tmp_path):
+    """A null in a non-nullable column must not reach Parquet.
+
+    Regression: write_parquet used to cast and write without validating;
+    a null timestamp round-tripped as the 1970 epoch and then passed
+    validation, silently inventing data.
+    """
+    pytest.importorskip("pyarrow")
+    from resilimes.schema.io import table_from_records, write_dataset, write_parquet
+
+    rows = [
+        {
+            "lot_id": "L1",
+            "release_at": None,
+            "wafer_count": 25,
+            "snapshot_id": "s1",
+            "source_row_hash": None,
+        }
+    ]
+    table = table_from_records(rows, "lot_releases")
+    with pytest.raises(ValueError, match="null_not_allowed"):
+        write_parquet(table, tmp_path / "x.parquet", "lot_releases")
+    assert not (tmp_path / "x.parquet").exists()
+    with pytest.raises(ValueError, match="null_not_allowed"):
+        write_dataset(table, tmp_path / "ds", "lot_releases")
