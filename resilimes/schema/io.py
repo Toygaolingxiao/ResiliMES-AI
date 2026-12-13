@@ -24,21 +24,34 @@ def _ds(dataset: Dataset | str) -> Dataset:
 
 
 def _prepare(table: Any, ds: Dataset) -> Any:
-    """Cast to the catalog schema, then refuse to write invalid data.
+    """Validate the caller's table as-is, then cast to the catalog schema.
 
-    Writing without this gate silently corrupts non-nullable nulls:
-    Parquet round-trips a null timestamp as the 1970 epoch (and null
-    ints/bools as 0/False), after which validate_table reports no
-    issue. Validation must therefore happen before the write, on the
-    cast table that will actually be stored.
+    Validation must run before any cast. Casting first hides exactly the
+    defects the gate exists to catch: extra columns are dropped silently,
+    wrong-but-castable types (a naive timestamp, an int64 where int32 is
+    declared) are converted without a word, and uncastable types escape
+    as raw Arrow exceptions instead of a refusal. Writing without this
+    gate also silently corrupts non-nullable nulls: Parquet round-trips
+    a null timestamp as the 1970 epoch (and null ints/bools as 0/False),
+    after which validate_table reports no issue.
+
+    After validation the cast only normalises column order, field
+    nullability flags and schema metadata; the types already match.
     """
-    expected = arrow_schema(ds)
-    if table.schema.remove_metadata() != expected.remove_metadata():
-        table = table.cast(expected)
     issues = validate_table(table, ds)
     if issues:
         detail = "; ".join(f"{i.code}: {i.message}" for i in issues)
         raise ValueError(f"refusing to write invalid {ds.name} table: {detail}")
+    expected = arrow_schema(ds)
+    if list(table.column_names) != list(ds.field_names):
+        table = table.select(list(ds.field_names))
+    if table.schema.remove_metadata() != expected.remove_metadata():
+        try:
+            table = table.cast(expected)
+        except Exception as exc:  # ArrowInvalid and friends
+            raise ValueError(
+                f"refusing to write invalid {ds.name} table: cast to catalog schema failed: {exc}"
+            ) from exc
     return table
 
 

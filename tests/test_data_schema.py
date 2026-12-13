@@ -1,3 +1,5 @@
+from datetime import UTC
+
 import pytest
 
 from resilimes.schema import DATASETS, INPUT_DATASETS, OUTPUT_DATASETS, get_dataset
@@ -107,3 +109,100 @@ def test_write_refuses_non_nullable_nulls(tmp_path):
     assert not (tmp_path / "x.parquet").exists()
     with pytest.raises(ValueError, match="null_not_allowed"):
         write_dataset(table, tmp_path / "ds", "lot_releases")
+
+
+def test_write_refuses_int_and_bool_nulls(tmp_path):
+    """Same gate as the timestamp case, for the other silent corruptions.
+
+    A null int round-trips through Parquet as 0 and a null bool as
+    False; both must be refused before the write, not discovered after.
+    """
+    pytest.importorskip("pyarrow")
+    from datetime import date, datetime
+
+    from resilimes.schema.io import table_from_records, write_parquet
+
+    int_null = table_from_records(
+        [
+            {
+                "lot_id": "L1",
+                "release_at": datetime(2026, 12, 14, tzinfo=UTC),
+                "wafer_count": None,
+                "snapshot_id": "s1",
+                "source_row_hash": None,
+            }
+        ],
+        "lot_releases",
+    )
+    with pytest.raises(ValueError, match="null_not_allowed"):
+        write_parquet(int_null, tmp_path / "int.parquet", "lot_releases")
+    assert not (tmp_path / "int.parquet").exists()
+
+    bool_null = table_from_records(
+        [
+            {
+                "calendar_date": date(2026, 12, 14),
+                "is_working_day": None,
+                "snapshot_id": "s1",
+                "source_row_hash": None,
+            }
+        ],
+        "factory_calendar",
+    )
+    with pytest.raises(ValueError, match="null_not_allowed"):
+        write_parquet(bool_null, tmp_path / "bool.parquet", "factory_calendar")
+    assert not (tmp_path / "bool.parquet").exists()
+
+
+def test_write_validates_before_cast(tmp_path):
+    """Extra columns and wrong types must be refused, not cast away.
+
+    Regression: _prepare used to cast to the catalog schema first, so
+    extra columns were dropped silently, castable wrong types (int64
+    for a declared int32, a naive timestamp for timestamp[us, UTC])
+    were converted without a word, and validate_table never saw them.
+    """
+    pytest.importorskip("pyarrow")
+    from datetime import datetime
+
+    import pyarrow as pa
+
+    from resilimes.schema.io import table_from_records, write_parquet
+
+    table = table_from_records(
+        [
+            {
+                "lot_id": "L1",
+                "release_at": datetime(2026, 12, 14, tzinfo=UTC),
+                "wafer_count": 25,
+                "snapshot_id": "s1",
+                "source_row_hash": None,
+            }
+        ],
+        "lot_releases",
+    )
+
+    extra = table.append_column("junk", pa.array([1]))
+    with pytest.raises(ValueError, match="extra_columns"):
+        write_parquet(extra, tmp_path / "extra.parquet", "lot_releases")
+
+    wide_int = table.set_column(
+        table.schema.get_field_index("wafer_count"),
+        "wafer_count",
+        pa.array([25], type=pa.int64()),
+    )
+    with pytest.raises(ValueError, match="type_mismatch"):
+        write_parquet(wide_int, tmp_path / "wide.parquet", "lot_releases")
+
+    naive = table.set_column(
+        table.schema.get_field_index("release_at"),
+        "release_at",
+        pa.array([datetime(2026, 12, 14)]),
+    )
+    with pytest.raises(ValueError, match="type_mismatch"):
+        write_parquet(naive, tmp_path / "naive.parquet", "lot_releases")
+
+    # Column order alone is not a defect: it is normalised, not refused.
+    reordered = table.select(list(reversed(table.column_names)))
+    path = write_parquet(reordered, tmp_path / "ok.parquet", "lot_releases")
+    assert path.exists()
