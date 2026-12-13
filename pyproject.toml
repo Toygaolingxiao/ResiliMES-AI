@@ -75,5 +75,5 @@ warn_unused_configs = true
 plugins = ["pydantic.mypy"]
 
 [[tool.mypy.overrides]]
-module = ["openai.*", "dotenv.*", "requests.*", "uvicorn.*", "redis.*", "torch", "torch.*"]
+module = ["openai.*", "dotenv.*", "requests.*", "uvicorn.*", "redis.*", "torch", "torch.*", "pyarrow", "pyarrow.*"]
 ignore_missing_imports = true

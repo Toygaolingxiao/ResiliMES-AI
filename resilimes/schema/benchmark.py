@@ -14,7 +14,7 @@ from .io import read_parquet, scan_csv_import, table_from_records, write_parquet
 
 def synthetic_schedule_events(rows: int = 200_000) -> Any:
     base = datetime(2027, 1, 1, tzinfo=UTC)
-    records = []
+    records: list[dict[str, Any]] = []
     for i in range(rows):
         start = base + timedelta(minutes=i % 10_080)
         records.append(
