@@ -47,6 +47,13 @@ check_candidate(action: CandidateAction, state: ConstraintState) -> FeasibilityR
 
 ---
 
+## 2.1 `Tube / Chamber` 与 `Load Port` 的排程层级分工
+
+- **`Tube / Chamber`（`unit_id`）归 P2 排程层决策**：凡可独立换型、独立 PM、独立供气或独立单腔禁用的炉管/腔体，在 P2 求解器内部作为独立资源槽位 `(tool_id, unit_id)` 排程，并在输出事件中明确写入 `unit_id`。内部机械手串行联动、不可独立派工的微腔体合并在 `tool_id` 级处理。
+- **`Load Port`（`port_id`）分层管控**：P2 排程层不提前几小时写死 `LP1` 还是 `LP2`，只校验两项硬条件——① 目标机台至少存在 1 个可用且兼容 `carrier_type / sub_lot_type` 的进料端口（否则判 `denied`）；② 机台 `FROZEN` 区提前叫料 FOUP 数不超过可用进料端口数。具体 `port_id` 指派与 `RESERVED` 锁定由 P3 实时派工 / MCS 在下发搬送指令瞬间根据 `ToolStateCut.port_states[]` 完成。
+
+---
+
 ## 3. 与 33 类 Fab 约束（PR #208）的演进映射
 
 - **v1 已覆盖（10 类对应 16 个语义条目）**：`C01`、`C04`、`C09`、`C10`、`C14`、`C15`、`C16`、`C17`、`C18`、`C19`、`C23`、`C26`、`C27`、`C28`、`C29`、`C30`、`C33`（注：含 `C17` 冻结、`C18` 放行、`C30` 返工，合计 17 个语义条目）。

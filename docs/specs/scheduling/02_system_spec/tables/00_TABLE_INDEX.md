@@ -2,7 +2,7 @@
 
 - **所属规格**：`SCHED-SS-v2.2`（契约版本 `scheduling.io/v2`）/ 附属分表定义目录
 - **日期**：2026-12-14
-- **与 `resilimes/schema/catalog.py` 的关系**：`catalog.py`（41 张列式表、308 字段）是持久化交换层的唯一真值。本目录定义的 15 份分表是其 **v1 活跃子集**，所有持久化表均遵守 `catalog.py` 的 `snapshot_id` 主键前缀与整秒精度（毫秒仅限运行态内存）；输出侧将生产事件（`schedule_events`）与非生产机台占用（`tool_nonprod_events`）拆表存储，甘特展示层合并渲染。
+- **与 `resilimes/schema/catalog.py` 的关系**：`catalog.py`（41 张列式表、308 字段）是持久化交换层的唯一真值。本目录定义的 17 份分表覆盖其 **v1 活跃子集**（并补齐 `locations` 与 `tool_nonprod_events` 扩展表），所有持久化表均遵守 `catalog.py` 的 `snapshot_id` 主键前缀与整秒精度（毫秒仅限运行态内存）；输出侧将生产事件（`schedule_events`）与非生产机台占用（`tool_nonprod_events`）拆表存储，甘特展示层合并渲染。
 
 ---
 
@@ -20,6 +20,8 @@
 | 08 | [08_qtime_zones.md](./08_qtime_zones.md) | `qtime_zones.parquet` | 按天 / 版本 | `qtime_zones`（扩展 `anchor_mode`、`parent_rule_id`、`chain_id`） |
 | 09 | [09_maintenance_windows.md](./09_maintenance_windows.md) | `maintenance_windows.parquet` | 小时 / 事件 | `maintenance_windows` |
 | 10 | [10_transfer_routes_and_aux.md](./10_transfer_routes_and_aux.md) | `transfer_routes.parquet` & `aux_resources.parquet` | 变更时刷新 | `transfer_routes` + `aux_resources` |
+| 16 | [16_locations.md](./16_locations.md) | `locations.parquet` | 厂区布局变更时刷新 | 新增位置主表（`building → floor → area → stocker/port` 与库容上限） |
+| 17 | [17_tool_ports.md](./17_tool_ports.md) | `tool_ports.parquet` | 端口配置变更时刷新 | `tool_ports`（独立 Load Port 规格、载具兼容性与 P2/P3 分工） |
 
 ## 2. 动态断面分表（每次 5 分钟或事件触发时由 `CutBuilder` 生成）
 

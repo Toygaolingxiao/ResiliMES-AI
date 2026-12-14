@@ -16,6 +16,8 @@
 | `product_id` | 产品编号 | `id` | `str` | FK → `route_steps` | 否 | 非空字符串 | 查路线与工时矩阵主键 | `"PROD-A28"` |
 | `route_id` | 工艺路线编号 | `id` | `str` | FK → `route_steps` | 否 | 非空字符串 | 当前所处工艺路线（主路线/返工路线） | `"ROUTE-A28-MAIN"` |
 | `wafer_count` | 批次片数 | `int32` | `int` | — | 否 | `>= 1`（常见 1–25） | 查 `process_time_matrix` 与合批片数上限 `max_batch_wafers` | `25` |
+| `carrier_id` | 载具（FOUP）编号 | `id` | `str \| None` | — | 是 | 物理载具 ID（对应 `schedule_events.cast_id`） | 300mm 物理搬运与装入 Load Port 的最小实体，供 P3/MCS 绑定端口与 Stocker 占库统计 | `"FOUP-A1024"` |
+| `carrier_type` | 载具（FOUP）类型 | `id` | `str \| None` | — | 是 | 如 `"FOUP_STD" \| "FOUP_CU" \| "FOUP_FRONT"` | 与 `tool_ports.allowed_carrier_types` 核对端口兼容性（防金属/非金属交叉污染） | `"FOUP_STD"` |
 | `sub_lot_type` | 批次子类型 | `id` | `str` | — | 否 | `"PROD" \| "ENG" \| "DM" \| "PILOT"` | 区分量产片、工程片、调机片（`DM`）与先导片（`PILOT`） | `"PROD"` |
 | `order_class` | 订单等级 | `id` | `str` | — | 否 | `"VIP" \| "HOT" \| "NORMAL"` 等 | 业务优先级别 | `"HOT"` |
 | `priority_tier` | 优先度层级 | `int32` | `int` | — | 否 | `0=VIP, 1=HOT, 2=NORMAL` | 数值化层级，与 P4 `PriorityView` 对齐 | `1` |

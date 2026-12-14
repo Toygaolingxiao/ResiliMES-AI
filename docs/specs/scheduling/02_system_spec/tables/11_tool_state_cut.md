@@ -18,6 +18,7 @@
 | `running_loads` | 当前在制占用列表 | `list<struct>` | `tuple[RunningLoad, ...]` | — | 否 | 长度 `<= tools.max_parallel_count` | 见 §2 子结构；`SBY/SDT/UDT/ENG/NST` 时为空列表 | `[]` |
 | `unit_history` | 子单元历史运行态 | `list<struct>` | `tuple[UnitHistory, ...]` | — | 否 | 对应 `tools.unit_ids` | 见 §3 子结构；在 `SBY` 态保留上一炉的 recipe、gas 与完工时刻 | `[{...}]` |
 | `mounted_aux_resource_ids` | 当前已挂载辅助资源 | `list<id>` | `tuple[str, ...]` | FK → `aux_resources` | 否 | 长度 `<= tools.aux_inventory_capacity` | 决定同机台复用光罩是否免除 `mount_ms` | `["RET-A28-L1-1"]` |
+| `port_states` | 装卸口实时状态列表 | `list<struct>` | `tuple[PortState, ...]` | FK → `tool_ports` | 否 | 对应 `tool_ports` 各 `port_id` | 见 §4 子结构；供 P2 核算冻结区可用端口数、供 P3/MCS 在搬送瞬间挑空 Port 并置 `RESERVED` | `[{...}]` |
 | `unavailable_windows` | 窗口内不可用区间 | `list<struct>` | `tuple[UnavailableWindow, ...]` | — | 否 | 按 `starts_at_ms` 升序无重叠 | 合并后的 PM / `UDT` 修复 ETR / `ENG` / `NST` 半开区间 `[starts_at_ms, ends_at_ms)`，每条带 `instance_id` 与 `kind` | `[{...}]` |
 | `cumulative_counters` | 累计计数器列表（预留） | `list<struct>` | `tuple[CounterState, ...]` | — | 否 | 可为空列表 `[]` | 预留给累计膜厚/片数保养（C08）：`(unit_id, counter_name, current_value, alert_threshold)` | `[]` |
 
@@ -44,9 +45,18 @@
 | `last_gas_id` | `str \| None` | 是 | 上一次使用的主工艺气体（用于计算 `gas_change_setup_ms`） |
 | `last_finished_at_ms` | `int \| None` | 是 | 上一次完工时刻（`as_of_ms - last_finished_at_ms` 即当前空闲时长，用于触发 `conditioning_dummy` 调机片） |
 
+## 4. 嵌套子结构 `PortState`（装卸口实时态，SEMI E87）
+
+| 字段 | 类型 | 可空 | 说明 |
+|---|---|---|---|
+| `port_id` | `str` | 否 | 对应 `tool_ports.port_id`（如 `"LP1"`） |
+| `port_state` | `str` | 否 | `"EMPTY" \| "LOADED" \| "RESERVED" \| "CLAMPED" \| "DOWN" \| "EXCLUDED"` |
+| `occupied_by_carrier_id` | `str \| None` | 是 | `LOADED / CLAMPED` 时记录当前停放的 FOUP ID |
+| `reserved_for_lot_id` | `str \| None` | 是 | `RESERVED` 时记录已预留给哪个在途/即将搬入的批次 |
+
 ---
 
-## 4. 断面自检规则
+## 5. 断面自检规则
 
 1. `e10_state == "PRD"` 时 `len(running_loads) >= 1`，且其中每个 `lot_id` 在 `lot_state_cut` 中必须为 `lifecycle == "IN_PROCESS"` 且 `current_tool_id == tool_id`；不匹配报 `ERR_CUT_TOOL_LOAD_MISMATCH`。
 2. `e10_state == "UDT"` 且无 ETR 时，必须生成 `[as_of_ms, as_of_ms + horizon_ms)` 不可用区间并记 `WARN_CUT_UDT_UNKNOWN_ETR`。
