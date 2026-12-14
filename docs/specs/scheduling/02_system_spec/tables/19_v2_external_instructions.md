@@ -1,7 +1,7 @@
 # 分表 19 · 外部指令、指定与派工预约表（`v2 预留` · 7 张 `catalog.py` 表）
 
 - **实现期标注**：**`v2 预留`**（v1 仅通过 `ScheduleInput.targets.active_instructions` 预留人工覆盖接口，不要求实现全部 7 张上游指令表的复杂优先级解析；空表兼容）
-- **对齐基线**：`resilimes/schema/catalog.py` 精确列定义（所有表均含 `snapshot_id` 与 `source_row_hash`）
+- **基线定义**：严格按 `resilimes/schema/catalog.py` 精确列定义（所有表均含 `snapshot_id` 与 `source_row_hash`）
 
 ---
 

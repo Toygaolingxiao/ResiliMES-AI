@@ -1,7 +1,7 @@
 # 分表 18 · 键合、分支、返工与跳步规则表（`v2 预留` · 5 张 `catalog.py` 表）
 
 - **实现期标注**：**`v2 预留`**（`rework_rules` 与 `step_skip_rules` 在 v1 仅做简化适配；`bonding_*`、`branch_rules` 仅保留 Schema 与空表兼容，v1 编码期不实现复杂约束逻辑）
-- **对齐基线**：`resilimes/schema/catalog.py` 精确列定义（所有表均含 `snapshot_id: id (not null)` 与 `source_row_hash: string (nullable)` 审计列）
+- **基线定义**：严格按 `resilimes/schema/catalog.py` 精确列定义（所有表均含 `snapshot_id: id (not null)` 与 `source_row_hash: string (nullable)` 审计列）
 
 ---
 

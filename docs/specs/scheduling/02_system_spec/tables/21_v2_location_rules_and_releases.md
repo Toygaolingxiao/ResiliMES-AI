@@ -1,7 +1,7 @@
 # 分表 21 · 批次放行计划与精细位置规则表（1 张 `v1 启用` + 3 张 `v2 预留`）
 
 - **实现期标注**：`lot_releases` 为 **`v1 启用`**（对应 `C18` 放行时刻与投片计划）；其余 3 张位置细则表为 **`v2 预留`**（空表兼容）
-- **对齐基线**：`resilimes/schema/catalog.py` 精确列定义（所有表均含 `snapshot_id` 与 `source_row_hash`）
+- **基线定义**：严格按 `resilimes/schema/catalog.py` 精确列定义（所有表均含 `snapshot_id` 与 `source_row_hash`）
 
 ---
 

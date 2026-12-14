@@ -1,7 +1,7 @@
 # 分表 20 · 累计计数、调机片、报警与工厂日历表（`v2 预留` · 8 张 `catalog.py` 表）
 
 - **实现期标注**：**`v2 预留`**（`schedule_parameters` 在 v1 读取基础窗口参数；其余 7 张表仅保留 Schema、外键与空表兼容，v1 编码期不实现累计膜厚/假片自动插入/在线报警拦截，按需在 v2 启用）
-- **对齐基线**：`resilimes/schema/catalog.py` 精确列定义（所有表均含 `snapshot_id` 与 `source_row_hash`）
+- **基线定义**：严格按 `resilimes/schema/catalog.py` 精确列定义（所有表均含 `snapshot_id` 与 `source_row_hash`）
 
 ---
 
