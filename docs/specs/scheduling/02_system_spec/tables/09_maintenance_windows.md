@@ -1,0 +1,32 @@
+# 分表 09 · 机台保养与计划停机日历（`maintenance_windows.parquet`）
+
+- **表名**：`maintenance_windows`（对应计划保养日历与 SMT2020 `pmcal.txt`）
+- **类别**：准静态计划数据（独立 Parquet 文件，小时级或 CMMS 保养计划变更时刷新）
+- **刷新频率**：小时级或维修计划调整事件刷新
+- **主键（PK）**：`(snapshot_id, tool_id, starts_at, ends_at)`（持久化表对齐 `catalog.py`；每行另带 `instance_id` 标识重复保养周期）
+- **排序键（Sort By）**：`tool_id, starts_at`
+
+---
+
+## 1. 项目定义（Column Specification）
+
+| 物理列名 | 中文名 | Parquet/Arrow 类型 | 运行态类型 | PK/FK | 可空 | 单位 / 值域 | 业务定义与排程用途 | 示例值 |
+|---|---|---|---|---|---|---|---|---|
+| `instance_id` | 保养周期实例 ID | `id` | `str` | PK | 否 | 唯一字符串 | 重复周期 PM 的独立实例标识（遵循 PR #208 规则 5） | `"PM-LITHO02-20261214-01"` |
+| `tool_id` | 机台编号 | `id` | `str` | FK → `tools` | 否 | 非空字符串 | 受保养影响的机台 ID | `"LITHO-02"` |
+| `unit_id` | 腔体 / Tube 编号 | `id` | `str \| None` | — | 是 | `null` 表示整机保养 | 多腔体机台仅单腔保养时填写（其余腔体仍可运行） | `null` |
+| `kind` | 停机类型 | `id` | `str` | — | 否 | `"pm" \| "eng" \| "nst" \| "planned_down"` | 对应输出甘特的 `event_kind`（`pm/planned_down → PM`，`eng/nst → BLOCKED`） | `"pm"` |
+| `starts_at` | 计划开始时间 | `timestamp[us, UTC]` | `int` (`starts_at_ms`) | — | 否 | UTC 时间戳 | 保养窗口左闭端点 | `2026-12-14T08:00:00Z` |
+| `ends_at` | 计划结束时间 | `timestamp[us, UTC]` | `int` (`ends_at_ms`) | — | 否 | 严格 `> starts_at` | 保养窗口右开端点（半开区间 `[starts_at, ends_at)`） | `2026-12-14T10:00:00Z` |
+| `is_active` | 是否生效 | `bool` | `bool` | — | 否 | `true / false` | 标记该保养窗口当前是否启用；仅 `true` 参与排程阻塞与甘特生成 | `true` |
+| `is_movable` | 是否允许排程挪动 | `bool` | `bool` | — | 否 | `true / false`（v1 默认 `false`） | v1 固定日历不挪动 PM；预留给 v2 PM-排程联合优化 | `false` |
+| `pm_description` | 保养内容说明 | `utf8` | `str \| None` | — | 是 | 可空 | 展示在甘特悬停提示与 P5 解释中 | `"Weekly laser calibration"` |
+| `mdm_version` | 主数据版本号 | `id` | `str` | PK | 否 | 非空字符串 | 版本溯源 | `"mdm-20261214-01"` |
+
+---
+
+## 2. 表级校验规则（对应 `C19`）
+
+1. **区间合法**：`starts_at < ends_at`；缺失起止时间且 `is_active == true` 时在加载期报错，不得静默忽略。
+2. **输出体现**：落在排程视界 `[as_of_ms, as_of_ms + horizon_ms)` 内的生效保养窗口，必须以独立事件块（`event_kind = "PM"` 或 `"BLOCKED"`）写入 `ScheduleOutput.tool_schedules`，持久化导出至 `tool_nonprod_events.parquet`。
+3. **等号边界**：生产作业或换型在 `pm.starts_at_ms` 恰好结束、或在 `pm.ends_at_ms` 恰好开始，均视为**不重叠（通过）**。
