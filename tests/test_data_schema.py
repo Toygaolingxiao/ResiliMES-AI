@@ -236,9 +236,7 @@ def test_write_refuses_duplicate_primary_key(tmp_path):
     # a row-dedup implementation must not be able to pass this off.
     twin = {**row, "wafer_count": 13}
     table = table_from_records([row, twin], "lot_releases")
-    assert {i.code for i in validate_table(table, "lot_releases")} == {
-        "duplicate_primary_key"
-    }
+    assert {i.code for i in validate_table(table, "lot_releases")} == {"duplicate_primary_key"}
     with pytest.raises(ValueError, match="duplicate_primary_key"):
         write_parquet(table, tmp_path / "dup.parquet", "lot_releases")
     assert not (tmp_path / "dup.parquet").exists()
@@ -279,9 +277,7 @@ def test_write_refuses_invalid_interval(tmp_path):
         ],
         "maintenance_windows",
     )
-    assert {i.code for i in validate_table(bad, "maintenance_windows")} == {
-        "invalid_interval"
-    }
+    assert {i.code for i in validate_table(bad, "maintenance_windows")} == {"invalid_interval"}
     with pytest.raises(ValueError, match="invalid_interval"):
         write_parquet(bad, tmp_path / "bad.parquet", "maintenance_windows")
     assert not (tmp_path / "bad.parquet").exists()
