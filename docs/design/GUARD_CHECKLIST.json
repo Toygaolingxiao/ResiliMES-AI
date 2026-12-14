@@ -238,6 +238,12 @@
       "file": "tests/test_style_budget.py",
       "node": "test_js_inline_style_carriers_are_pinned",
       "why": "Candidate 21 / R7 — JS string inline style= sites are pinned per file (console.js: 1), <style> literals and cssText/setProperty/createElement(style) stay at zero, no symlinks under static/"
+    },
+    {
+      "id": "style-counter-case-insensitive",
+      "file": "tests/test_style_budget.py",
+      "node": "test_counter_patterns_are_ascii_case_insensitive",
+      "why": "Candidate 21 — uppercase CSS spellings (PADDING/99PX/RGBA) must not escape the style-budget counters"
     }
   ],
   "doc_headings": [
