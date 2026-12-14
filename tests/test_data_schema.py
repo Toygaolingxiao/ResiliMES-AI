@@ -8,7 +8,10 @@ from resilimes.schema import DATASETS, INPUT_DATASETS, OUTPUT_DATASETS, get_data
 def test_catalog_covers_input_and_output_without_duplicate_names():
     assert len(DATASETS) == len({d.name for d in DATASETS})
     assert len(INPUT_DATASETS) == 39
-    assert [d.name for d in OUTPUT_DATASETS] == ["schedule_events", "aux_resource_events"]
+    assert [d.name for d in OUTPUT_DATASETS] == [
+        "schedule_events",
+        "aux_resource_events",
+    ]
     for ds in DATASETS:
         assert ds.fields
         assert set(ds.primary_key) <= set(ds.field_names)
