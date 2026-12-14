@@ -113,14 +113,17 @@ def test_no_stale_units_or_default_allow_leftovers() -> None:
     assert not hits, f"Stale unit/field leftovers found at: {hits}"
 
 
-def test_all_17_table_specs_exist_and_split_nonprod_events() -> None:
+def test_all_21_table_specs_exist_and_cover_all_41_catalog_datasets() -> None:
+    from resilimes.schema.catalog import DATASETS
+
     tables_dir = SPEC_DIR / "02_system_spec" / "tables"
     table_files = sorted(
         p.name for p in tables_dir.glob("[0-9][0-9]_*.md") if p.name != "00_TABLE_INDEX.md"
     )
-    assert len(table_files) == 17
-    assert "16_locations.md" in table_files
-    assert "17_tool_ports.md" in table_files
+    assert len(table_files) == 21
+    index_text = (tables_dir / "00_TABLE_INDEX.md").read_text(encoding="utf-8")
+    missing = [ds.name for ds in DATASETS if f"`{ds.name}`" not in index_text]
+    assert not missing, f"catalog.py datasets missing from 00_TABLE_INDEX.md: {missing}"
     t14 = (tables_dir / "14_schedule_events.md").read_text(encoding="utf-8")
     assert "tool_nonprod_events.parquet" in t14
     assert "仅存储生产事件" in t14
