@@ -113,14 +113,16 @@ def test_no_stale_units_or_default_allow_leftovers() -> None:
     assert not hits, f"Stale unit/field leftovers found at: {hits}"
 
 
-def test_all_21_table_specs_exist_and_cover_all_41_catalog_datasets() -> None:
+def test_all_23_table_specs_exist_and_cover_all_41_catalog_datasets() -> None:
     from resilimes.schema.catalog import DATASETS
 
     tables_dir = SPEC_DIR / "02_system_spec" / "tables"
     table_files = sorted(
         p.name for p in tables_dir.glob("[0-9][0-9]_*.md") if p.name != "00_TABLE_INDEX.md"
     )
-    assert len(table_files) == 21
+    assert len(table_files) == 23
+    assert "22_output_audit_and_summary.md" in table_files
+    assert "23_carry_over_and_targets_cut.md" in table_files
     index_text = (tables_dir / "00_TABLE_INDEX.md").read_text(encoding="utf-8")
     missing = [ds.name for ds in DATASETS if f"`{ds.name}`" not in index_text]
     assert not missing, f"catalog.py datasets missing from 00_TABLE_INDEX.md: {missing}"

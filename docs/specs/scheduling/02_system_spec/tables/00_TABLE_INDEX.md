@@ -58,9 +58,11 @@
 | `lots` → `fab_cut.lot_states` | [12_lot_state_cut.md](./12_lot_state_cut.md) | **`v1 Must`** | 批次五态、开工时刻、前道记录、FOUP、三级位置 |
 | `fab_cut.tool_states` | [11_tool_state_cut.md](./11_tool_state_cut.md) | **`v1 Must`** | 设备 E10、多槽位在制、`SBY` 子单元历史、`port_states[]` |
 | `fab_cut.active_qtimes` / `aux_states` / `group_wip` | [13_active_qtime_and_aux_cut.md](./13_active_qtime_and_aux_cut.md) | **`v1 Must`** | 已开 Q-time（链式+嵌套）、光罩占用、机群 WIP |
+| `carry_over`（**上一版 `ScheduleOutput` 输入**）& `targets` | [23_carry_over_and_targets_cut.md](./23_carry_over_and_targets_cut.md) | **`v1 Must`** | 上版计划头信息、继承冻结负荷、8 类解冻明细、上版队列/目标快照（算 `nervousness` 与二次搬送）、P1/P4 目标与规则冲突记录 |
 
-## 域 H · 排程输出与双视角（4 张输出表）
-| 物理表名 | 分表文档 | 实现期 | 说明 |
+## 域 H · 排程输出与双视角（`ScheduleOutput` 完整输出集）
+| 物理表名 / 输出对象 | 分表文档 | 实现期 | 说明 |
 |---|---|---|---|
 | `schedule_events`、`tool_nonprod_events`（扩展）、`aux_resource_events` | [14_schedule_events.md](./14_schedule_events.md) | **`v1 Must`** | 机台视角（`what-next`）：生产严守 `catalog.py` non-nullable，非生产拆表，甘特合并渲染 |
 | `lot_plans` & `transfer_events`（扩展） | [15_lot_plans_and_transfers.md](./15_lot_plans_and_transfers.md) | **`v1 Must`** | 批次视角（`where-next`）：加工、`SKIPPED`、`TRANSFER` 与二次搬送统计 |
+| `PlanMeta`、`qtime_audit`、`unscheduled`、`PlanDiff`、`PlanMetrics`、`PlanProvenance` | [22_output_audit_and_summary.md](./22_output_audit_and_summary.md) | **`v1 Must`** | 计划元信息、Q-time 审计、未排清单、变动率公式、预期 KPI 与 P5 三档出处 |
