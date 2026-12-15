@@ -8,7 +8,10 @@ from resilimes.schema import DATASETS, INPUT_DATASETS, OUTPUT_DATASETS, get_data
 def test_catalog_covers_input_and_output_without_duplicate_names():
     assert len(DATASETS) == len({d.name for d in DATASETS})
     assert len(INPUT_DATASETS) == 39
-    assert [d.name for d in OUTPUT_DATASETS] == ["schedule_events", "aux_resource_events"]
+    assert [d.name for d in OUTPUT_DATASETS] == [
+        "schedule_events",
+        "aux_resource_events",
+    ]
     for ds in DATASETS:
         assert ds.fields
         assert set(ds.primary_key) <= set(ds.field_names)
@@ -206,3 +209,93 @@ def test_write_validates_before_cast(tmp_path):
     reordered = table.select(list(reversed(table.column_names)))
     path = write_parquet(reordered, tmp_path / "ok.parquet", "lot_releases")
     assert path.exists()
+
+
+def test_write_refuses_duplicate_primary_key(tmp_path):
+    """Duplicate primary keys must be refused at write, on both paths.
+
+    validate_table already reports duplicate_primary_key, but until now
+    no test pinned that the write gate acts on it: a refactor that only
+    refused nulls would have stayed green while duplicate rows landed.
+    The rows are otherwise valid, so the duplicate is the sole defect.
+    """
+    pytest.importorskip("pyarrow")
+    from datetime import datetime
+
+    from resilimes.schema.io import table_from_records, write_dataset, write_parquet
+    from resilimes.schema.validate import validate_table
+
+    row = {
+        "lot_id": "L1",
+        "release_at": datetime(2026, 12, 14, tzinfo=UTC),
+        "wafer_count": 25,
+        "snapshot_id": "s1",
+        "source_row_hash": None,
+    }
+    # Same primary key (snapshot_id, lot_id), different non-key values:
+    # a row-dedup implementation must not be able to pass this off.
+    twin = {**row, "wafer_count": 13}
+    table = table_from_records([row, twin], "lot_releases")
+    assert {i.code for i in validate_table(table, "lot_releases")} == {"duplicate_primary_key"}
+    with pytest.raises(ValueError, match="duplicate_primary_key"):
+        write_parquet(table, tmp_path / "dup.parquet", "lot_releases")
+    assert not (tmp_path / "dup.parquet").exists()
+    with pytest.raises(ValueError, match="duplicate_primary_key"):
+        write_dataset(table, tmp_path / "ds", "lot_releases")
+    assert not list(tmp_path.rglob("*.parquet"))
+    # Normal control: one of the rows alone writes fine.
+    single = table_from_records([row], "lot_releases")
+    assert write_parquet(single, tmp_path / "ok.parquet", "lot_releases").exists()
+
+
+def test_write_refuses_invalid_interval(tmp_path):
+    """An ends_at before starts_at must be refused at write, both paths.
+
+    Same gap as the duplicate-key case: invalid_interval existed in
+    validate_table with no write-refusal test. The row is otherwise
+    valid, so the inverted interval is the sole defect. A zero-length
+    interval (ends_at == starts_at) is not refused: the catalog
+    declares [starts_at, ends_at) and validate only flags end < start.
+    """
+    pytest.importorskip("pyarrow")
+    from datetime import datetime, timedelta
+
+    from resilimes.schema.io import table_from_records, write_dataset, write_parquet
+    from resilimes.schema.validate import validate_table
+
+    start = datetime(2026, 12, 14, 12, tzinfo=UTC)
+    bad = table_from_records(
+        [
+            {
+                "tool_id": "T1",
+                "starts_at": start,
+                "ends_at": start - timedelta(hours=1),
+                "is_active": True,
+                "snapshot_id": "s1",
+                "source_row_hash": None,
+            }
+        ],
+        "maintenance_windows",
+    )
+    assert {i.code for i in validate_table(bad, "maintenance_windows")} == {"invalid_interval"}
+    with pytest.raises(ValueError, match="invalid_interval"):
+        write_parquet(bad, tmp_path / "bad.parquet", "maintenance_windows")
+    assert not (tmp_path / "bad.parquet").exists()
+    with pytest.raises(ValueError, match="invalid_interval"):
+        write_dataset(bad, tmp_path / "ds", "maintenance_windows")
+    assert not list(tmp_path.rglob("*.parquet"))
+
+    ok = table_from_records(
+        [
+            {
+                "tool_id": "T1",
+                "starts_at": start,
+                "ends_at": start + timedelta(hours=1),
+                "is_active": True,
+                "snapshot_id": "s1",
+                "source_row_hash": None,
+            }
+        ],
+        "maintenance_windows",
+    )
+    assert write_parquet(ok, tmp_path / "ok.parquet", "maintenance_windows").exists()
