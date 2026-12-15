@@ -1,6 +1,6 @@
 # ResiliMES-AI
 
-**Right-click a bar or an idle gap on a fab Gantt and ask "why?". The answer comes from the scheduler's own decision record, every number is fact-checked by code, and it says so when it cannot be sure.** The scheduler stays rule-based and auditable, like mainstream APS; NVIDIA Nemotron (through Meterless Nightshift) explains and advises only. Built for the [Open Agent Hackathon 2026](https://hackathon.genai.works/event/open-agent-hackathon-2026), **Track 02: The Agent That Can Explain Why** ([why this track](#track)).
+**Right-click a bar or an idle gap on a fab Gantt and ask "why?". The answer comes from the scheduler's own decision record, every number is fact-checked by code, and it says so when it cannot be sure.** The scheduler stays rule-based and auditable, like mainstream APS; NVIDIA Nemotron (through Meterless Nightshift) explains and advises only. ResiliMES-AI is a personal, long-running engineering project by a senior manufacturing-systems engineer: a fab scheduling kernel, an explainable console, and the contract layers (scheduling specification, typed data schema, constraint semantics) needed to take it toward production-grade smart manufacturing.
 
 The user is a fab shift lead. A schedule over 1,313 tools, 2,156 lots and 264 Q-time limits cannot be read on the floor, so people override it, often by filling an idle gap that was protecting a downstream Q-time window. ResiliMES answers "why is this lot here, why is this tool idle?" from the decision record, right on the Gantt, before anyone overrides.
 
@@ -372,7 +372,6 @@ data/sql/seed.sql     Zetaris DDL and inserts, generated from data/sample
 data/sql/scale_seed.sql  Same catalog for the 1,000-lot fab
 data/zetaris/         CSV twin of the sample tables
 data/zetaris/scale/   CSV twin of the scale fab
-prompts/              Specialist prompt. The recovery loop does not load it.
 tests/                Unit and API tests
 docs/                 Architecture, specs/scheduling (scheduling.io/v2), design/ (data schema, constraint semantics), sponsor write-up, demo script, pitch, checklist
 ```
@@ -385,30 +384,27 @@ Development (`requirements-dev.txt`): `pytest`, `ruff`, `mypy`, `httpx`, `ortool
 
 Verified on Python 3.12.3 with ruff 0.17.2. CI runs 3.11 and 3.12, plus a `data-schema` job that installs pyarrow and fails if its tests skip (2026-12-15); torch/GDPO training tests are still skipped in CI. Known gap (audit #211, open): `numpy` is used without a declared dependency.
 
-## Sponsor technology
+## External integrations
 
 | Layer | Technology | Where it shows up |
 | --- | --- | --- |
 | Data | Zetaris | The full SMT2020 fab master data (11 tables, 6,935 rows across the MES, CMMS and ERP datasources) loads through Zetaris: `resilimes/data/smt2020_sql.py`, `data/sql/smt2020_seed.sql`, `RESILIMES_SMT_SOURCE`. Plant reads: `agent/tools_zetaris.py`, `resilimes/data/zetaris_source.py`, `data/sql/seed.sql` |
 | Power | Meterless Nightshift routing to NVIDIA Nemotron | `resilimes/llm/nightshift.py` |
 | Engines | Scout Intent, World Model, Markovian | `resilimes/engines/` |
-| Build | Cursor | This repository was written in Cursor: architecture, scheduler, engines, console, tests, and docs. |
 
 The offline twins implement the same interfaces. Mock mode is labeled in the console and in every recovery report. It is not a silent fallback that pretends a model answered.
 
-## Track
+## Design stance
 
-Track 02: The Agent That Can Explain Why.
+The schedule itself is decided by rules, not by the model. The decisions are reliable because they are rule-based and auditable, and the AI's measured contribution is the explanation: every answer cites the decision record it came from, carries an evidence tier assigned by code, and passes a fact check on every number and ID, or it is shown as a labelled rule result. Where AI is used beyond explanation — handover prose, exception advice, optimisation experiments — it sits behind a switch, is measured against a rule baseline, and negative results are reported as recorded (see the status section above).
 
-The challenge is to investigate complex questions across several data sources, connect the findings, and give answers backed by evidence. The user is the fab shift lead looking at a schedule too large to read. The questions are the ones asked on the floor: why is this lot here, why is this tool idle, what caused this incident, what happened on the last shift. The sources are the decision record, the simulator state, the fab master data in Zetaris, and shift notes in English, Chinese and Japanese. Each answer cites the record it came from, carries an evidence tier assigned by code, and passes a fact check on every number and ID, or it is shown as a labelled rule result.
+## Authors
 
-The schedule itself is decided by rules, not by the model — and that is exactly why this project belongs to the explain-why track rather than a decisions-and-actions one: the decisions are reliable because they are rule-based, and the AI's measured contribution is the explanation. Reading fragmented tables is a means the investigator uses, not the headline. And the whole system is window work, not an increment on a prior product: the git history of this repository starts inside the build window (first commit 22 Oct 2026 22:22 UTC, window opened 22 Oct 2026 00:00 UTC).
+LINGXIAO GAO (scheduler, SMT2020 simulator, hard Q-time gate, console, studies, specification and schema contracts) and DELIN JIANG (agents, evidence toolkit, fact-check and tier rules, Nightshift integration).
 
-## Team
+## Project archive
 
-Team Takae: LINGXIAO GAO (team leader; scheduler, SMT2020 simulator, hard Q-time gate, console, studies) and DELIN JIANG (agents, evidence toolkit, fact-check and tier rules, Nightshift integration).
-
-## Hackathon packet
+The project began during the Open Agent Hackathon 2026 (October 2026) and has been developed as a personal engineering project since. The original event materials are kept as historical records:
 
 - Rules: [docs/hackathon/HACKATHON_RULES.md](docs/hackathon/HACKATHON_RULES.md)
 - Sponsor write-up: [docs/SPONSOR_TECH.md](docs/SPONSOR_TECH.md)

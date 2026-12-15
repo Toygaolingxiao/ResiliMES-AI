@@ -480,6 +480,19 @@ class Preregistration:
         if (
             primary is not None
             and primary.name == "on_time_pct"
+            and self.horizon_sec != 48 * 3600.0
+        ):
+            warnings.append(
+                "min_effect noise floor is calibrated only for the 48h "
+                f"book ({DUE_LOTS_PER_SEED} due lots/seed); at "
+                f"horizon_sec={self.horizon_sec:g} the due-lot count and "
+                "the unfalsifiable threshold are unchecked -- a shorter "
+                "horizon has fewer due lots, so the same pp effect is "
+                "coarser, not finer"
+            )
+        if (
+            primary is not None
+            and primary.name == "on_time_pct"
             and self.horizon_sec == 48 * 3600.0
         ):
             if self.min_effect < UNFALSIFIABLE_PP:
