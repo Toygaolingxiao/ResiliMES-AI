@@ -11,7 +11,7 @@ The lever is **advice only**: nothing is applied to the plan, and no existing KP
 | --- | --- |
 | Fault injector, 6 faults × 4 seeds with ground truth | `resilimes/insight/injector.py` |
 | Bounded tool loop, fact check, biggest-anomaly baseline | `resilimes/insight/investigator.py` |
-| Study CLI with a progress line | `resilimes/insight/study.py`, `resilimes/insight/progress.py` |
+| Study CLI with a progress line | `resilimes/insight/study.py`, `resilimes/common/progress.py` |
 | The 24 committed cases | `eval/investigator_cases.json` |
 | API | `GET /api/ai/investigator/cases`, `POST /api/ai/investigate {"case_id"}` |
 | UI | **AI evidence** tab, Investigator panel (`resilimes/demo/static/ai.js`) |
@@ -95,7 +95,7 @@ Program-side controls, on top of the tool budget and the fact check. Prompts are
 ### Time budgets
 
 Line-side use: the AI is advice next to a running line, so it must never block the operator.
-Two wall-clock budgets bound every answer (`resilimes/llm/deadline.py`, monotonic clock):
+Two wall-clock budgets bound every answer (`resilimes/common/deadline.py`, monotonic clock):
 
 - **Per model call: `AI_CALL_DEADLINE_S` (default 90 s).** Each Nightshift request gets
   `timeout = min(call time left, task time left)` (never above `METERLESS_TIMEOUT_S`, 180 s) and

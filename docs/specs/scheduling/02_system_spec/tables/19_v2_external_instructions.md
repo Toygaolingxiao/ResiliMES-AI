@@ -1,5 +1,7 @@
 # 分表 19 · 外部指令、指定与派工预约表（`v2 预留` · 7 张 `catalog.py` 表）
 
+> **状态（2026-12-15）**：本规格已随 PR #215 合并进 `main`，契约版本为单一 `scheduling.io/v2`；23 份分表覆盖 `resilimes/schema/catalog.py` 的 41 个数据集（typed schema，#209），约束编号 C01–C33 与 `docs/design/CONSTRAINT_SEMANTICS.md`（33 类约束语义，#208）一致。本文件是契约层规格，不表示引擎已逐类实现 33 类约束，也不表示 typed schema 已配线到生产消费者；实现状态以 Issue #211 为准。
+
 - **实现期标注**：**`v2 预留`**（v1 仅通过 `ScheduleInput.targets.active_instructions` 预留人工覆盖接口，不要求实现全部 7 张上游指令表的复杂优先级解析；空表兼容）
 - **基线定义**：严格按 `resilimes/schema/catalog.py` 精确列定义（所有表均含 `snapshot_id` 与 `source_row_hash`）
 

@@ -1,5 +1,7 @@
 # 第 1 册 · 初始断面裁定与输入式样（Cut & ScheduleInput）
 
+> **状态（2026-12-15）**：本规格已随 PR #215 合并进 `main`，契约版本为单一 `scheduling.io/v2`；23 份分表覆盖 `resilimes/schema/catalog.py` 的 41 个数据集（typed schema，#209），约束编号 C01–C33 与 `docs/design/CONSTRAINT_SEMANTICS.md`（33 类约束语义，#208）一致。本文件是契约层规格，不表示引擎已逐类实现 33 类约束，也不表示 typed schema 已配线到生产消费者；实现状态以 Issue #211 为准。
+
 - **所属规格**：`SCHED-SS-v2.3` / 第 1 册（契约版本 `scheduling.io/v2`）
 - **覆盖要件**：`REQ-F-01~07`、`REQ-E-01~04`、`REQ-NF-02~03`
 - **协同基线**：`resilimes/schema/catalog.py`（39 张输入表 `v1`，本规格以 `v2` 为主并完整吸收 `v1` 必需列）、`resilimes/planning/baseline.py`、`resilimes/priority/view.py`、`resilimes/smt/fsm.py`（注：仓库现有 `resilimes/mdm/history.py` 仅支持 Sample 演示的 2 实体极简变更日志，表级 `mdm_version` / `table_versions` 需在阶段 3/4 新建 `MasterDataRegistry` 实现）

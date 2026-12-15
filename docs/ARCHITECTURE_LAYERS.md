@@ -1,5 +1,14 @@
 # Architecture layers: planning, priority, scheduling, dispatching
 
+Status as of 2026-12-15. "Code today" / "Target" below describe the
+SMT2020 simulator layers. The external contract for these layers is
+[scheduling specification v2](specs/scheduling/) (`scheduling.io/v2`;
+23 per-table specs covering 41 catalog datasets), with typed data in
+[DATA_SCHEMA.md](design/DATA_SCHEMA.md) and constraint decision logic
+(C01–C33) in [CONSTRAINT_SEMANTICS.md](design/CONSTRAINT_SEMANTICS.md).
+The schema and constraint documents are contracts, not yet wired into
+dispatch/KPI/RL/simulator, and not every constraint class is implemented.
+
 This page sets out how ResiliMES decides which lot runs where and when. It has
 three time layers and one shared artefact, the **baseline priority**. Each
 layer runs at its own cadence, reads what the slower layer produced, and adds
@@ -234,7 +243,7 @@ the 2,156 WIP lots flow, while `plan_scenario` still plans the releases up to
 the latest WIP due, so its litho load is higher than the sim's. The study's
 `book_plan` plans exactly the lots the sim runs.
 
-## Integration plan (after PR #21 lands)
+## Integration plan (historical: written before PR #21/#22 landed; the simplified version is done, see below)
 
 **Simplified version: done in PR #22 (branch `planning-r1`).** Differences from
 the plan below, and why:

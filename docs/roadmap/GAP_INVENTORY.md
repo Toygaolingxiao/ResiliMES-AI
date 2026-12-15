@@ -8,6 +8,16 @@
 
 合计：**10 个大项目**，**32 个中项目**，**92 个小项目**（A 类 65 项，B 类 27 项）。按优先级：高 32，中 45，低 15。
 
+## 2026-12-15 对账增补（不重数下表）
+
+下表与各条目是 2026-12-12 基准（main `e503b18`）的快照，总数（10/32/92）
+不因本增补重算。2026-12-13–15 合入与审计 #211 对账如下：
+
+- **已落地（契约层）**：33 类约束语义（#208，[CONSTRAINT_SEMANTICS.md](../design/CONSTRAINT_SEMANTICS.md)）、typed Parquet/Arrow schema（#209，41 张数据集＝输入 39＋输出 2、308 字段，[DATA_SCHEMA.md](../design/DATA_SCHEMA.md)）、写入前校验门＋validate-before-cast（#210）、CI `data-schema` job 装 pyarrow 真跑且 skip 即失败＋dup PK/逆转区间写拒绝测试（#212）、style-budget 计数器认大写 CSS 拼写（#213，条目 7.4.2 的该绕过已关，其余绕过仍在）、README 2026-10-24 旧数字段内 stale 标记补齐（#214）、排程规格 v2 合并（#215，[specs/scheduling/](../specs/scheduling/)：单一 `scheduling.io/v2`、23 张逐表规格覆盖 41 张数据集、约束编号对齐 C01–C33、守卫测试进 CI 全绿；旧分支已删）。
+- **仍开放**：schema 未配线（零生产消费者，未进 dispatch/KPI/RL/simulator，条目 1.4 的导入缺口不变）；validate 只是结构校验（缺列/多列/类型/null/PK 唯一/区间），不查 FK/值域/snapshot 纯度/unknown；33 类引擎未逐类实现、无 implementation status 对账、§5 验收未达成（条目 3.4 应按此读）；`RESILIMES_OPT_ENGINE` 开关未接线（设了静默无效）；GDPO 2h 训练护栏信号方差为 0（12h 起有方差，RL 对照需 12/24h＋统一奖励尺度；护栏失败记录完整：种子 14–18、−3.57pp、+106.8；torch/GDPO 训练测试 CI 仍跳过）；评估 runner 不在仓库、三臂无逐种子归档、EVAL 页眉矛盾；CMA-ES 不存在、GRPO 只有名字（条目 3.3.1 不因此关闭）；numpy 未声明依赖；Q-time 闸门等号口径不一。
+- **已核实为真**：强基线是真代码；核心数字 CI 锁定（71 次可避免违规 29/29/13、486.7 完工/次、82.12% 准时、118/280）。审计 #211 的 P0-2 已关、Batch 1 已合。
+- 条目 10.1.2 的计数漂移（测试数/行数）已在本次文档对账中改为不再写死；其余漂移仍按条目处理。
+
 ## 总览
 
 | 大项目 | 中项目数 | 小项目数 | 其中高优先 | A 类（仓库证据） |

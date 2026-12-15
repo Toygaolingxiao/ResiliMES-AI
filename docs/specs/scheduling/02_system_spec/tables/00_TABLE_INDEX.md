@@ -1,5 +1,7 @@
 # 排程全量分表项目定义书总索引（8 大业务域 · `v2` 为主并完整吸收 41 张 `catalog.py` 表）
 
+> **状态（2026-12-15）**：本规格已随 PR #215 合并进 `main`，契约版本为单一 `scheduling.io/v2`；23 份分表覆盖 `resilimes/schema/catalog.py` 的 41 个数据集（typed schema，#209），约束编号 C01–C33 与 `docs/design/CONSTRAINT_SEMANTICS.md`（33 类约束语义，#208）一致。本文件是契约层规格，不表示引擎已逐类实现 33 类约束，也不表示 typed schema 已配线到生产消费者；实现状态以 Issue #211 为准。
+
 - **所属规格**：`SCHED-SS-v2.3`（契约版本 `scheduling.io/v2`）/ 附属分表定义目录
 - **日期**：2026-12-14
 - **设计原则（全量蓝图、以 `v2` 为主吸收 `v1`、分期实现）**：

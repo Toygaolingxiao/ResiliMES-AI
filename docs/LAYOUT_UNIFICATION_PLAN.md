@@ -1,5 +1,7 @@
 # 全站页面整理与布局统一规划图（修订版 · Wave 0）
 
+> **状态（2026-12-15 加注）**：本文是 2026-11-22 的规划图（Wave 0 / #121）；已落地的设计系统见 `docs/DESIGN_SYSTEM.md`，规划中的后续波次不要当作已实现。
+
 拟制：2026-11-22（Muse）｜修订：2026-11-22（Wave 0 / #121）
 审查对象：原版对照 main `46093b5f`；本修订对照合入 Wave H（#123）后的 main
 跟踪单：[Issue #121](https://github.com/Toygaolingxiao/ResiliMES-AI/issues/121)

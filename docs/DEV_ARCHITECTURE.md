@@ -4,18 +4,21 @@
 
 本文是计划，不是现状说明。现状以代码和 [ARCHITECTURE_LAYERS.md](ARCHITECTURE_LAYERS.md)、[HARD_QTIME.md](HARD_QTIME.md)、[API.md](API.md) 为准。文中引用的数字都来自仓库现有文档，没有为本文重跑。
 
+状态对账（2026-12-15）：2026-12-13–15 已落地三层契约——[排程规格 v2](specs/scheduling/)（单一 `scheduling.io/v2`，23 张逐表规格覆盖 41 张数据集，约束编号对齐 C01–C33，守卫测试进 CI）、[typed 数据 schema](design/DATA_SCHEMA.md)（Parquet/Arrow，41 张数据集＝输入 39＋输出 2、308 字段，写入前校验门；validate 只是结构校验，不查 FK/值域/snapshot 纯度/unknown）、[33 类约束语义](design/CONSTRAINT_SEMANTICS.md)。三者都是契约层：schema 尚无生产消费者，未配线到 dispatch/KPI/RL/simulator，现有 CSV 读取仍是生产输入路径；33 类引擎未逐类实现、无 implementation status 对账、§5 验收未达成。审计 #211 仍开放项还包括：`RESILIMES_OPT_ENGINE` 开关未接线（设了静默无效）、GDPO 2h 护栏信号方差为 0（RL 对照需 12/24h＋统一奖励尺度）、评估 runner 不在仓库、三臂无逐种子归档、CMA-ES 不存在/GRPO 只有名字、numpy 未声明依赖、Q-time 闸门等号口径不一。核心数字已由 CI 锁定（71 次可避免违规 29/29/13、486.7 完工/次、82.12% 准时、118/280）。
+
+
 ## 1. 仓库里现在有什么
 
 这些是核对过代码的事实：
 
-- 后端是 FastAPI（`resilimes/api/app.py`），前端是原生 JS，没有构建步骤，入口在 `resilimes/demo/static/app.js`（3,533 行）。没有 Next.js。
-- 仿真和排程主路径在 `resilimes/smt/`。`simulate.py` 3,022 行，核心逻辑在 `_Sim`（tick、build_schedule、派工、偏离记录）里，还没有抽成纯函数。
+- 后端是 FastAPI（`resilimes/api/app.py`），前端是原生 JS，没有构建步骤，入口在 `resilimes/demo/static/app.js`（旧稿行数已过期，不再引用）。没有 Next.js。
+- 仿真和排程主路径在 `resilimes/smt/`。`simulate.py`（旧稿行数已过期，不再引用），核心逻辑在 `_Sim`（tick、build_schedule、派工、偏离记录）里，还没有抽成纯函数。
 - 另外一套在 `resilimes/domain/`：list scheduler（`schedule.py`）加 CP-SAT（`cpsat.py`），模型和检查用 pydantic（`models.py`），主要服务样例车间和 Scale 场景。
 - 还有一套更早的三阶段内核在 `resilimes/kernel/`（`aps.py`、`erp.py`、`dispatch.py`、`score.py`）。[ARCHITECTURE_LAYERS.md](ARCHITECTURE_LAYERS.md) 已标明 `kernel/aps.py` 被 `smt/planning.py` 取代，不再作为 P1 的基础。
 - Redis 只在 `txn/store.py` 里做 KV 锁（`compare_and_set`）。没有 Redis Stream，也没有对外的 webhook。`REDIS_URL` 为空时用进程内的 `InMemoryStateStore`。
 - 事件现在只存在仿真内部的 `events` 列表里，类型包括 `qhold`、`reserve`、`release`、`end`、`rework`、`reclean`、`interrupt`、`skip`、`replan`、`deviation`、`tick_stall`。没有独立的接入层。
-- 测试 632 个。`tests/conftest.py` 把 `RESILIMES_SCHED_MODE` 默认钉在 `strict_qtime`，而产品默认模式是 `plan`。`tests/test_sched_mode.py` 覆盖了默认模式，但默认路径的 KPI 回归还不完整。
-- 部署是单进程：`python -m resilimes serve`，Dockerfile 暴露 8000 端口。`docker-compose.yml` 只起 Redis 7。CI（`.github/workflows/ci.yml`）在 Python 3.11 和 3.12 上跑 lint、mypy、pytest 和离线 smoke。
+- 测试总数旧计数已过期，不再引用。CI 同时跑 `plan` 与 `strict_qtime` 两种模式，核心 KPI 数字已 CI 锁定（2026-12-15）；另有 `data-schema` job 装 pyarrow 真跑、skip 即失败，torch/GDPO 训练测试 CI 仍跳过。默认路径的 KPI 回归仍不完整。
+- 部署是单进程：`python -m resilimes serve`，Dockerfile 暴露 8000 端口。`docker-compose.yml` 只起 Redis 7。CI（`.github/workflows/ci.yml`）在 Python 3.11 和 3.12 上跑 lint、mypy、pytest 和离线 smoke，并含上述 `data-schema` job（2026-12-15）。
 - 日志是 JSON，带密钥脱敏（`logging_config.py`）。API 没有独立的用户认证层；Scout 对 intent 做签名和 TTL，确认路径用机台锁。
 
 默认调度模式、71 次可避免 Q-time 违规、解释器只有 3 个手段且复演通过 1/12、AI 值班长默认调用 0 次，这些以 README 和 HARD_QTIME.md 为准，本文不重复展开。
@@ -361,9 +364,9 @@ sequenceDiagram
 2. 为默认模式加固定种子的 KPI 回归：完成数、准时率、可避免 Q-time 违规，对照 README / HARD_QTIME.md 里已公布的数字（计划 + hard Q-time，seeds 1–3，7 天：可避免违规合计 71，完成数 486.7 / 次，准时率 82.12%）。基线一旦录入，搬模块或抽函数都不能无说明地改这些数。
 3. 主数据校验本身要有测试：用现有 SMT2020 和样例车间当输入，断言能产出问题清单；再准备几条故意造坏的数据（缺资格、Q-time 对不上）证明能抓到。
 4. `decide()` 抽出来之后，用同一快照做单元测试，再用孪生跑回归，确认和抽之前逐位一致。
-5. 现有 632 个测试全部保留。CI 矩阵（3.11 / 3.12）不变。
+5. 现有测试全部保留（总数以 CI 当次收集为准，不在本文写死）。CI 矩阵（3.11 / 3.12）不变。
 
-现在还没有这条默认模式 KPI 基线，所以近期第一项是补测试，不是开始搬家。
+核心数字基线已由 CI 锁定（2026-12-15 对账）；默认模式 KPI 回归的其余覆盖仍要补，所以近期第一项仍是补测试，不是开始搬家。
 
 ## 12. 部署与可观测性
 
@@ -399,7 +402,7 @@ sequenceDiagram
 ### 近期（1–2 周）：打地基，不加产品功能
 
 1. 双模式测试 + 默认模式 KPI 基线（见第 11 节）。入口：`tests/conftest.py`、`tests/test_sched_mode.py`，数字对照 HARD_QTIME.md。
-2. 规范数据模型和主数据实体文档，先不迁代码。对 SMT2020 和 `data/sample` 跑校验，列出问题。入口：`domain/models.py`、`smt/fab.py`、`data/sql/kernel.sql`。
+2. 规范数据模型契约已落地但未配线（见文首对账）；主数据实体文档与配线方案先行，先不迁代码。对 SMT2020 和 `data/sample` 跑校验，列出问题。入口：`domain/models.py`、`smt/fab.py`、`data/sql/kernel.sql`。
 3. 把 P4 抽成 `priority` 模块，统一 `kernel/score.py` 和 `smt/planning.py` 的 `priority_key`，结果和现在逐位一致。
 4. 从 `_Sim` 抽出 `decide()`，仿真改为调用它，KPI 不变。入口：`smt/simulate.py`，对照 `kernel/dispatch.py` 只作参考。
 5. 定事件契约，用仿真 `events` 写回放器。入口：`simulate.py` 的 `events` 列表，以及 `/api/fab/events`。

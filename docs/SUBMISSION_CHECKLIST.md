@@ -1,5 +1,13 @@
 # Submission checklist
 
+> **Historical record (status checked 2026-12-15).** This is a hackathon
+> submission-era document, kept as the record of what was claimed and
+> filmed then. It is not a statement of current capability or roadmap.
+> Current status: README "Status as of 2026-12-15"; contracts in
+> [specs/scheduling/](specs/scheduling/), [design/DATA_SCHEMA.md](design/DATA_SCHEMA.md),
+> and [design/CONSTRAINT_SEMANTICS.md](design/CONSTRAINT_SEMANTICS.md)
+> (contract layers, not yet wired into dispatch/KPI/RL/simulator).
+
 Rules source: [hackathon/HACKATHON_RULES.md](hackathon/HACKATHON_RULES.md) and [hackathon/HACKATHON_RULES_original.md](hackathon/HACKATHON_RULES_original.md). Official pages: the [HackOS event](https://hackathon.genai.works/event/open-agent-hackathon-2026) and the [Academy course](https://academy.genai.works/courses/open-agent-hackathon-2026/details). The Academy lesson "How the Week Runs" is login-gated and was not available when these rules were captured. Confirm that lesson before you press submit in case it adds a form field.
 
 Deadline: **27 Oct 2026 23:45 UTC** (= 28 Oct 08:45 JST; code freeze 28 Oct 02:45 JST). Ties break on Impact, then submission timestamp. Submit early.

@@ -1,5 +1,7 @@
 # explain 层剥离：现状与清单
 
+> **状态（2026-12-15 加注）**：本文是 2026-11-12 的剥离进度快照；包版本与 schema 版本的当前值以 `packages/resilimes-explain/pyproject.toml` 和 `resilimes/explain/schema.py` 为准，文中的「还没做」清单不要直接当作今日待办。
+
 这份文档记录 `resilimes/explain` 从仓内剥离的进度。目标不是现在拆仓，而是让将来拆仓只需要一次 `git filter-repo` 加改名。背景见 `docs/DEV_ARCHITECTURE.md`。
 
 ## 规则

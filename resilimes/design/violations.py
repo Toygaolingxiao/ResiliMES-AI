@@ -41,12 +41,20 @@ _RGBA = re.compile(r"rgba?\([^)]+\)", re.IGNORECASE | re.ASCII)
 # Calibre note (candidate 18, 2026-12-03): the set above now covers grid-gap
 # (all three forms), border-spacing, and the logical/scroll families listed
 # above; the counted files contain none of the newly covered properties
-# (verified 2026-12-03 by full read of the four counted files; re-verify
-# with grep before merging), so the 185 is unaffected. Still NOT counted,
-# by design: width/height, line-height, letter-spacing, translate,
-# box-shadow offsets, border widths, margin-trim / inset-area /
-# scrollbar-gutter (keywords only, no px), and multi-line declarations
-# (line-level scan — see count_spacing_line).
+# (verified 2026-12-03 by full read of the four counted files), so the 185
+# is unaffected. Still NOT counted, by design: width/height (incl. min-/max- forms), line-height,
+# letter-spacing, translate, box-shadow offsets, border widths,
+# margin-trim / inset-area / scrollbar-gutter (keywords only, no px), and
+# multi-line declarations (line-level scan — see count_spacing_line).
+# Also NOT counted, pending a candidate-21 ruling (neither in the set above
+# nor excluded by design; incorporating any of them requires re-measuring
+# the baseline, never a silent addition), among others: vertical-align,
+# border-radius, the outline shorthand, and the dormant shape-margin /
+# word-spacing / text-indent / background-position / clip-path: inset(...)
+# forms. Instance counts and locations live in docs/design/KNOWN_LIMITS.md
+# section 2.3; this comment is not the exhaustive exclusion list, and
+# "not counted" does not mean "allowed" — new uses of the pending forms
+# still need the ruling and a baseline re-measurement.
 _COMMENT = re.compile(r"/\*.*?\*/")
 _SPACE = re.compile(
     r"(?<![\w-])(?:grid-row-gap|grid-column-gap|grid-gap|border-spacing|"

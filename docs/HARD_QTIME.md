@@ -1,9 +1,21 @@
 # Hard Q-time (default on)
 
+Status (2026-12-15): the gate below is an **origin-admission** check, not a
+whole-horizon guarantee. The current default still leaves 71 avoidable
+violations over seeds 1–3 / 7 days (29/29/13, CI-locked; see Study), so no
+configuration is Q-time-feasible yet. Equality handling at the hard-gate
+boundary is not consistent across the three places that judge it; unifying
+that caliber is an open item, and until then boundary-equality cases should
+not be quoted as settled. The optional engine's sim_hook reordering can
+also bypass the joint batch admission (`admit_batch`). Constraint contract:
+C28 in `docs/design/CONSTRAINT_SEMANTICS.md` and
+`docs/specs/scheduling/` (PR #215).
+
 Q-time compliance comes first. A schedule with an **avoidable** Q-time
 violation is infeasible: it is discarded, not compared on on-time or
 throughput. A configuration is a candidate only with zero avoidable
-violations. Q-time-blind rules (EDD, FIFO, CR, `smt_rule`) are shown only as
+violations — that is the acceptance criterion, not the current state.
+Q-time-blind rules (EDD, FIFO, CR, `smt_rule`) are shown only as
 an industry reference row with their avoidable-violation count, never as a
 target to beat.
 

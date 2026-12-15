@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 from pathlib import Path
 
 from resilimes.smt.prereg import ExperimentResult, Preregistration, SeedRegistry, evaluate
@@ -30,3 +31,11 @@ def test_gdpo_claim_validates_and_reserves_the_next_block() -> None:
     assert verdict["primary"]["mean_diff"] < 0
     for name in ("gdpo_policy.pt", "ppo_policy.pt"):
         assert (ROOT / "data/optimize" / name).stat().st_size < 5_000_000
+
+
+def test_gdpo_checkpoint_bytes_match_the_registered_pack_hash() -> None:
+    claim = Preregistration.from_json(
+        (ROOT / "docs/prereg/gdpo-dispatch-24h.prereg.json").read_text(encoding="utf-8")
+    )
+    digest = hashlib.sha256((ROOT / "data/optimize/gdpo_policy.pt").read_bytes()).hexdigest()
+    assert claim.candidate_arm.pack_hash == f"sha256:{digest}"

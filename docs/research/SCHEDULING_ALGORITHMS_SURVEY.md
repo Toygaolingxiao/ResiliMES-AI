@@ -1,5 +1,7 @@
 # 主流排程与制造计划软件用什么算法
 
+> **状态（2026-12-15 加注）**：本文是 2026-12-12 的外部算法/产品调研，文末建议是方向而非实现状态；本项目当前契约与约束语义见 `docs/specs/scheduling/`（PR #215，单一 `scheduling.io/v2`）与 `docs/design/CONSTRAINT_SEMANTICS.md`（#208），实现缺口以 Issue #211 为准。
+
 - 日期：2026-12-12
 - 交互版（Page）：[主流排程与制造计划软件的算法调研](https://cursor.com/canvas/store-3e67b1b8-cb15-40ec-9935-75f115a7f51c/cf9b646f-b7b9-49ee-982f-77c4afcb300a)
 - 范围：按厂商逐个核对公开资料，说明计划、详细排程、实时派工三层各用什么算法，哪些确认、哪些只是推断，以及对 ResiliMES-AI 的取舍建议。

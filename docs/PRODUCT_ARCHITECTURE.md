@@ -4,6 +4,9 @@
 
 本文是计划，不是现状说明。现状以代码和 [ARCHITECTURE_LAYERS.md](ARCHITECTURE_LAYERS.md)、[HARD_QTIME.md](HARD_QTIME.md) 为准。文中引用的数字都来自仓库现有文档，没有为本文重跑。
 
+状态对账（2026-12-15）：2026-12-13–15 已落地三层契约——[排程规格 v2](specs/scheduling/)（单一 `scheduling.io/v2`，23 张逐表规格覆盖 41 张数据集，约束编号对齐 C01–C33，守卫测试进 CI）、[typed 数据 schema](design/DATA_SCHEMA.md)（Parquet/Arrow，41 张数据集＝输入 39＋输出 2、308 字段，写入前校验门；validate 只是结构校验，不查 FK/值域/snapshot 纯度/unknown）、[33 类约束语义](design/CONSTRAINT_SEMANTICS.md)。三者都是契约层：schema 尚无生产消费者，未配线到 dispatch/KPI/RL/simulator，现有 CSV 读取仍是生产输入路径；33 类引擎未逐类实现、无 implementation status 对账、§5 验收未达成。审计 #211 仍开放项还包括：`RESILIMES_OPT_ENGINE` 开关未接线（设了静默无效）、GDPO 2h 护栏信号方差为 0（RL 对照需 12/24h＋统一奖励尺度）、评估 runner 不在仓库、三臂无逐种子归档、CMA-ES 不存在/GRPO 只有名字、numpy 未声明依赖、Q-time 闸门等号口径不一。核心数字已由 CI 锁定（71 次可避免违规 29/29/13、486.7 完工/次、82.12% 准时、118/280）。
+
+
 ## 1. 结论
 
 - 产品按五块划分：长期计划（P1）、短期排程（P2）、实时派工（P3）、优先度（P4）、可视化与解释（P5），下面共用一个底座（主数据管理、规范数据模型、仿真孪生、事件接入）。
@@ -147,7 +150,7 @@ flowchart LR
 - 解释分两档，对外要写清楚：
   - **决策级**：用我们自己的 P2/P3 时，可以引用排程器的决策记录。
   - **结果级**：接第三方排程器或 RTD 时拿不到决策记录，只能做结果归因（延误分解、各步等待的原因），再用孪生复演方案。
-- 现状：`insight/explainer.py`、`insight/gap_explainer.py`、`evidence/factcheck.py`、`evidence/lateness.py`；控制台是原生 JS，`resilimes/demo/static/app.js` 单文件 3,533 行。解释器能提的手段只有三个（`prioritise`、`clear_down`、`skip_pm`，`explainer.py` 第 28 行），README 里记录的结果是原因命中 11/12，但手段在复演里成立的只有 1/12。
+- 现状：`insight/explainer.py`、`insight/gap_explainer.py`、`evidence/factcheck.py`、`evidence/lateness.py`；控制台是原生 JS（旧稿的行数计数已过期，不再引用）。解释器能提的手段只有三个（`prioritise`、`clear_down`、`skip_pm`），README 里记录的结果是原因命中 11/12，但手段在复演里成立的只有 1/12。
 
 ## 5. 现有代码到产品的对应
 
@@ -155,7 +158,7 @@ flowchart LR
 |---|---|---|---|
 | 底座：主数据管理 | `domain/models.py`、`smt/fab.py`、`data/sample`、SMT2020 tool/route/setup/pmcal、`data/sql/kernel.sql` | 字段散在各处 | 统一入口、校验、版本和生效时间、SAP/MES 同步 |
 | 底座：数据模型 | `domain/models.py`、`smt/fab.py`、`data/` | 两套并存 | 统一的 core 模型、外部 ID、版本 |
-| 底座：孪生 | `smt/simulate.py`（3,022 行）、`smt/twin.py`、`smt/fsm.py` | 成熟 | 单文件过大；派工逻辑没抽出 |
+| 底座：孪生 | `smt/simulate.py`（旧稿行数已过期，不再引用）、`smt/twin.py`、`smt/fsm.py` | 成熟 | 单文件过大；派工逻辑没抽出 |
 | 底座：事件接入 | 仿真内 `events` 列表 | 没有 | 事件契约、去重、回放 |
 | P1 | `smt/planning.py` 倒排和基线优先度 | 雏形 | 滚动重算、投片决策、产能模型、PP 接口 |
 | P2 | `_Sim.tick`、`build_schedule`、`hard_qtime.py`、`freeze.py`；`domain/cpsat.py` | 可用（一个 tick） | 几小时的队列投影；71 次可避免 Q-time 违规 |
@@ -163,7 +166,7 @@ flowchart LR
 | P4 | `kernel/score.py`、`planning.priority_key` | 分散 | 独立模块、人工覆盖、审计 |
 | P5 | `insight/`、`evidence/`、`api/`、`demo/static/` | 可用，主卖点 | 手段太少；结果级归因要能读外部数据；前端组件化 |
 
-另外两点：测试共 632 个，但 `tests/conftest.py` 把 `RESILIMES_SCHED_MODE` 设成了 `strict_qtime`，而默认模式是 `plan`，所以默认路径没有被测试覆盖。AI 值班长在默认触发条件下被调用 0 次（README），默认运行不调用 LLM。规则排程是主体，这一点对外要如实说。
+另外两点：旧稿的测试总数计数已过期，不再引用；CI 现在同时跑 `plan` 与 `strict_qtime` 两种模式，核心 KPI 数字由 CI 锁定（2026-12-15 对账），但这不等于默认路径的全部行为都已覆盖。AI 值班长在默认触发条件下被调用 0 次（README），默认运行不调用 LLM。规则排程是主体，这一点对外要如实说。
 
 ## 6. 模块边界与仓库调整
 
@@ -195,8 +198,8 @@ resilimes/
 
 ### 近期（1–2 周）：打地基，不加功能
 
-1. 测试在 `plan` 和 `strict_qtime` 两种模式下都跑；为默认模式加固定种子的 KPI 回归基线。
-2. 写规范数据模型和主数据实体文档（字段、ID、E10 状态映射、校验规则），先不写代码迁移。对 SMT2020 和样例车间跑一遍现有数据的校验，把资格缺失、路线和 Q-time 对不上、换型矩阵缺边这类问题列出来。
+1. 测试在 `plan` 和 `strict_qtime` 两种模式下都跑（CI 已双模式运行，核心数字已 CI 锁定，2026-12-15）；继续补默认模式固定种子的 KPI 回归覆盖。
+2. 规范数据模型契约已落地（排程规格 v2＋typed schema，见文首对账），但未配线到生产路径；下一步是配线与主数据实体文档（E10 状态映射、校验规则），先不写代码迁移。对 SMT2020 和样例车间跑一遍现有数据的校验，把资格缺失、路线和 Q-time 对不上、换型矩阵缺边这类问题列出来。
 3. P4 抽成 `priority` 模块，统一 `kernel/score.py` 和 `planning.priority_key` 的入口，结果和现在逐位一致。
 4. 派工决策抽成纯函数接口，仿真改为调用它，KPI 不变。
 5. 定事件契约，用仿真 `events` 写一个回放器。

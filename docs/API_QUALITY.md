@@ -1,5 +1,11 @@
 # /api/quality（quality-api/v0）
 
+状态对账（2026-12-15）：本端点与 [typed 数据 schema](design/DATA_SCHEMA.md)
+的 `validate` 无关——后者是未配线的契约层结构校验（不查 FK/值域/snapshot
+纯度/unknown）；排程契约见 [排程规格 v2](specs/scheduling/)，约束语义见
+[CONSTRAINT_SEMANTICS.md](design/CONSTRAINT_SEMANTICS.md)。下文数字以所列
+测试固定点为来源。
+
 实现：`resilimes/api/quality.py`（路由）+ `resilimes/insight/quality_adapter.py`
 的 `summarize()`（与 CLI 共用的自描述 summary）；契约测试：
 `tests/test_api_quality.py`（7 件）；页面消费：

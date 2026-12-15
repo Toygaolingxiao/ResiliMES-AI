@@ -1,5 +1,7 @@
 # 分表 11 · 设备实时动态断面（`tool_state_cut`）
 
+> **状态（2026-12-15）**：本规格已随 PR #215 合并进 `main`，契约版本为单一 `scheduling.io/v2`；23 份分表覆盖 `resilimes/schema/catalog.py` 的 41 个数据集（typed schema，#209），约束编号 C01–C33 与 `docs/design/CONSTRAINT_SEMANTICS.md`（33 类约束语义，#208）一致。本文件是契约层规格，不表示引擎已逐类实现 33 类约束，也不表示 typed schema 已配线到生产消费者；实现状态以 Issue #211 为准。
+
 - **表名 / 对象**：`ScheduleInput.fab_cut.tool_states`（归档时可导出为 `tool_state_cut.parquet`）
 - **类别**：动态断面（每次 5 分钟周期或事件触发重排时由 `CutBuilder` 生成；仅包含会随时间变化的实时态，静态规格外键指向 [01_tools.md](./01_tools.md)）
 - **主键（PK）**：`(snapshot_id, tool_id)`

@@ -1,9 +1,17 @@
 # Fab constraint semantics
 
-Status: design contract for issue #207. This document defines the detailed
-decision logic for 33 fab scheduling constraint classes in generic terms. It is
-the source of truth for future simulator, dispatch-mask, optimizer, RL, and
-validator work. It does not claim that every class is implemented today.
+Status (2026-12-15): design contract, merged in PR #208. This document
+defines the detailed decision logic for 33 fab scheduling constraint classes
+in generic terms. It is the contract layer only: the engine does not
+implement the 33 classes one by one today, there is no per-class
+implementation-status reconciliation against this document, and the §5
+acceptance criteria (implementation status, validator rule, and boundary
+tests for every class) are not yet met. Read every class below as a target
+contract for future simulator, dispatch-mask, optimizer, RL, and validator
+work, not as a description of current runtime behaviour. The v2 system spec
+in [`docs/specs/scheduling/`](../specs/scheduling/) (PR #215) uses the same
+C01–C33 numbering and titles; its 23 table sheets cover the 41 catalog
+datasets under the single `scheduling.io/v2` contract.
 
 The point of writing the logic down at this level is that constraint names are
 not enough. Two implementations can both say "maintenance", "batch", or
@@ -515,6 +523,11 @@ ConstraintState:
    and shields; soft classes such as C20 enter the objective, not the mask.
 
 ## 5. Acceptance criteria
+
+Status as of 2026-12-15: not met. No class-by-class implementation status,
+validator rule set, or boundary-test suite has been reconciled against the
+33 cards above yet; the list below is the bar for that future work, not a
+record of it having been cleared.
 
 - All 33 classes have a specification card, implementation status, validator
   rule, and boundary tests.

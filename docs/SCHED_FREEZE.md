@@ -1,15 +1,21 @@
 # Frozen dispatch zone ("FIX") and the scheduling-tick log
 
+> Status (2026-12-15): study record; the rule, switches, and verdict below
+> are as documented for the 7-day study and were not re-run or re-verified
+> against the current tree in this update. Check the code before relying on
+> a switch name or default.
+
 Branch `sched-freeze`. Module `resilimes/smt/freeze.py`, hooks in
 `resilimes/smt/simulate.py`, study `resilimes/smt/freeze_study.py`, tests
 `tests/test_sched_freeze.py`, API `GET /api/sched/ticks`.
 
 ## The rule
 
-This is the user's fab rule, not SMT2020 data. In the previous fab system each
-tool's in-process lot and its next lots, within a fixed time or count, were
-FIXED to that tool, so a lot that was already sent to a tool's port was not
-transported a second time just because a later re-plan picked another tool.
+This is the user's fab rule, not SMT2020 data. Under the rule being
+modelled, each tool's in-process lot and its next lots, within a fixed time
+or count, are FIXED to that tool, so a lot that was already sent to a tool's
+port is not transported a second time just because a later re-plan picked
+another tool.
 
 At every scheduling tick (pack `replan_sec` = 300 s) each tool keeps the lot it is
 processing plus its next loads, up to `max_lots` loads or `max_sec` of planned

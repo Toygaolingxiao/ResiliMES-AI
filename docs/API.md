@@ -1,5 +1,14 @@
 # Dispatch API
 
+Status as of 2026-12-15. This page is the dispatcher-intent API
+(`POST /api/intents` and confirm). It is not the scheduling data
+contract: that is [scheduling specification v2](specs/scheduling/)
+(`scheduling.io/v2`), with typed datasets in
+[DATA_SCHEMA.md](design/DATA_SCHEMA.md) and constraint logic in
+[CONSTRAINT_SEMANTICS.md](design/CONSTRAINT_SEMANTICS.md) — contract
+layers not yet wired into dispatch/KPI/RL/simulator. The quality
+endpoint is documented separately in [API_QUALITY.md](API_QUALITY.md).
+
 Nemotron does not compute a schedule. It returns one tool call. This service validates that call, Scout signs it, and a later confirm runs the transactional operation. `InMemoryEngine` is that transaction. `InMemoryStateStore` is the default. `REDIS_URL` selects `RedisStateStore`, which implements the same protocol. Neither store edits `schedule_plant`.
 
 ## Tool call
@@ -54,7 +63,7 @@ Business feedback is lane `feedback`. Every number and lot or tool id in the mod
 
 A running lot on an up tool cannot be held. The error names the lot and the tool. The fix hint is to leave it in place.
 
-## What the other branch implements
+## State store and engine transaction protocol
 
 ```python
 class StateStore(Protocol):
@@ -81,7 +90,7 @@ class EngineTransaction(Protocol):
 - leave `what_if` unpersisted
 - release nothing itself; the caller calls `abort` in a `finally` to drop the lock. `abort` does not roll back a plant `apply` already committed.
 
-`InMemoryEngine` in `resilimes/txn/engine.py` is the default. A held lot is removed from the returned book after dispatch, because this branch does not change the scheduler. `recover` already reads priority. `preferred_equipment` is written when the target tool can run a remaining step. A PM with `new_start_min == 0` sets the tool to `MAINTENANCE` until `duration_min`. A later start is recorded on the maintenance log and does not take the tool down yet.
+`InMemoryEngine` in `resilimes/txn/engine.py` is the default. A held lot is removed from the returned book after dispatch, because this path does not change the scheduler. `recover` already reads priority. `preferred_equipment` is written when the target tool can run a remaining step. A PM with `new_start_min == 0` sets the tool to `MAINTENANCE` until `duration_min`. A later start is recorded on the maintenance log and does not take the tool down yet.
 
 The plant snapshot lives at key `plant`. Pending confirmations live at `confirm:{id}`.
 
@@ -101,7 +110,7 @@ Nightshift can serve a local on-prem model under `NEMOTRON_MODEL` and keep these
 
 ## What the console should render
 
-Another branch owns the UI. Render these fields. Do not treat the safety-test refusal as a Nemotron round.
+Render these fields. Do not treat the safety-test refusal as a Nemotron round.
 
 - Confirmation card before execute: the parsed `call`, validation rules, and Scout signature prefix. Status `pending_confirmation`, `rejected`, `executed`, or `aborted`.
 - Validation errors verbatim (`Unknown lot …`, `Unknown equipment …`, `Prompt injection detected.`). No contract block when `contract` is null.

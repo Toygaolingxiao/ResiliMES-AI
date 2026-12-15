@@ -1,5 +1,13 @@
 # Sponsor technology
 
+> **Historical record (status checked 2026-12-15).** This is a hackathon
+> submission-era document, kept as the record of what was claimed and
+> filmed then. It is not a statement of current capability or roadmap.
+> Current status: README "Status as of 2026-12-15"; contracts in
+> [specs/scheduling/](specs/scheduling/), [design/DATA_SCHEMA.md](design/DATA_SCHEMA.md),
+> and [design/CONSTRAINT_SEMANTICS.md](design/CONSTRAINT_SEMANTICS.md)
+> (contract layers, not yet wired into dispatch/KPI/RL/simulator).
+
 ResiliMES uses Zetaris as the plant's data layer, Meterless Nightshift as the primary model provider with NVIDIA Nemotron behind it, and three Meterless engines. Scout Intent is the engine this submission claims. World Model and Markovian are wired behind the contract Scout signs, which is how the public engine stack is specified to compose.
 
 Cursor was the development environment for the recovery loop, the console, the tests, and these docs.
@@ -100,7 +108,7 @@ Nightshift remains the only model provider. Base URL `METERLESS_BASE_URL`, defau
 
 When Zetaris credentials are set, the same live path runs `SELECT COUNT(*)` against datasources `resilimes`, `fab_cmms`, and `fab_erp`. The console shows the SQL, those source names, and the row counts. Without credentials the line says the local extract was used and Zetaris was not called.
 
-Measured means are in [SMT2020_SCALE.md](SMT2020_SCALE.md). The constructed 24-hour tight VIP book: ResiliMES on-time 25.714% against EDD 12.384%, weighted tardiness 3,661.74 minutes against 7,730.18. Dispatch on that book is 0.0002 ms p50 and 0.0064 ms p95. Seed 1, the 13 normal lots in that queue give up 36.68 hours. The X-factor book (dues at 2.75 times remaining process): ResiliMES 99.08% on time, EDD (the Q-time-blind reference) 99.54%, litho utilization near 79%. The published-due 48-hour book (ResiliMES in plan mode): ResiliMES 42.14% on-time, EDD 57.50%; dispatch p50/p95 is 0.0002 ms / 0.007 ms, macro APS is about 285 ms, and one 48-hour ResiliMES run is about 2.9 s (latency figures from the 2026-10-24 run or earlier, not the 2026-12-06 refreeze). All numbers are after the stale-queue fix in [invariants.md](invariants.md). The column-by-column map of the extract is [SMT2020_PROVENANCE.md](SMT2020_PROVENANCE.md).
+Measured means are in [SMT2020_SCALE.md](SMT2020_SCALE.md). The constructed 24-hour tight VIP book (2026-10-24 strict-Q-time numbers, not recomputed): ResiliMES on-time 25.714% against EDD 12.384%, weighted tardiness 3,661.74 minutes against 7,730.18. Dispatch on that book is 0.0002 ms p50 and 0.0064 ms p95. Seed 1, the 13 normal lots in that queue give up 36.68 hours. The X-factor book (dues at 2.75 times remaining process; 2026-10-24 strict-Q-time numbers, not recomputed): ResiliMES 99.08% on time, EDD (the Q-time-blind reference) 99.54%, litho utilization near 79%. The published-due 48-hour book (ResiliMES in plan mode): ResiliMES 42.14% on-time, EDD 57.50%; dispatch p50/p95 is 0.0002 ms / 0.007 ms, macro APS is about 285 ms, and one 48-hour ResiliMES run is about 2.9 s (latency figures from the 2026-10-24 run or earlier, not the 2026-12-06 refreeze). All numbers are after the stale-queue fix in [invariants.md](invariants.md); the tight-VIP and X-factor figures above still carry their 2026-10-24 values pending a full recomputation (checked 2026-12-15). The column-by-column map of the extract is [SMT2020_PROVENANCE.md](SMT2020_PROVENANCE.md).
 
 ## Pre-existing code declaration
 
@@ -115,7 +123,7 @@ Third-party skill texts under `.cursor/skills/`, copied in, not rewritten. Licen
 | `.cursor/skills/design-taste-frontend/` | [Leonxlnx/taste-skill](https://github.com/Leonxlnx/taste-skill), `SKILL.md` and `references/app-screens.md`, fetched 2026-10-23 | MIT, Copyright (c) 2026 Leonxlnx |
 | `.cursor/skills/frontend-design/` | [anthropics/skills](https://github.com/anthropics/skills), `skills/frontend-design`, fetched 2026-10-23 | Apache License 2.0, Copyright Anthropic |
 
-Runtime dependencies in `pyproject.toml`: `fastapi`, `uvicorn`, `pydantic`, `openai`, `requests`, `python-dotenv`. OR-Tools (`ortools>=9.11`) is an optional extra (`pip install -e ".[solver]"`). It is the CP-SAT reference on the sample bay. The SMT2020 dispatcher does not import it. CI installs it with the dev extra.
+Runtime dependencies in `pyproject.toml`: `fastapi`, `uvicorn`, `pydantic`, `openai`, `requests`, `python-dotenv`. Known gap (audit #211, open at 2026-12-15): `numpy` is used without a declared dependency. OR-Tools (`ortools>=9.11`) is an optional extra (`pip install -e ".[solver]"`). It is the CP-SAT reference on the sample bay. The SMT2020 dispatcher does not import it. CI installs it with the dev extra.
 
 ## How the sponsor stack is used
 

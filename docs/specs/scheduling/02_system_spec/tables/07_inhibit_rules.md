@@ -1,5 +1,7 @@
 # 分表 07 · 禁用规则与例外放行表（`inhibit_rules.parquet` & `inhibit_exceptions.parquet`）
 
+> **状态（2026-12-15）**：本规格已随 PR #215 合并进 `main`，契约版本为单一 `scheduling.io/v2`；23 份分表覆盖 `resilimes/schema/catalog.py` 的 41 个数据集（typed schema，#209），约束编号 C01–C33 与 `docs/design/CONSTRAINT_SEMANTICS.md`（33 类约束语义，#208）一致。本文件是契约层规格，不表示引擎已逐类实现 33 类约束，也不表示 typed schema 已配线到生产消费者；实现状态以 Issue #211 为准。
+
 - **表名**：`inhibit_rules` + `inhibit_exceptions`（以 `v2` 为主并完整吸收 `catalog.py` v1 支撑 `C15` 8 种键型的全部列）
 - **类别**：准静态主数据（独立 Parquet 文件 + 内存只读缓存）
 - **刷新频率**：分钟级或工程变更事件增量刷新（最终执行前 P3 仍做实时检查）

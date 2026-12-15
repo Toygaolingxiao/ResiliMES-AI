@@ -1,7 +1,7 @@
 {
   "$schema_note": "Wave 0 guard-list ratchet for #121 / #119. CI fails if a listed test node or doc heading disappears without this file also changing in the same PR. Additive only: removing an entry requires an explicit #121 note.",
   "version": 1,
-  "updated": "2026-12-11",
+  "updated": "2026-12-13",
   "issue": 121,
   "wave": 0,
   "tests": [
@@ -183,7 +183,7 @@
       "id": "style-ladder-sets-pinned",
       "file": "tests/test_style_budget.py",
       "node": "test_spacing_ladder_sets_are_pinned",
-      "why": "Candidate 18 / 1g — _ALLOWED_SPACE/_ALLOWED_FONT/_BASELINE_BP literal sets pinned; widening a ladder must fail"
+      "why": "Candidate 18 / 1g — _ALLOWED_SPACE/_ALLOWED_FONT/_BASELINE_BP literal sets pinned; widening a ladder must fail unless the pin test is updated in the same PR (drift detection, not a lock — see KNOWN_LIMITS.md 2.1)"
     },
     {
       "id": "style-budget-paths-pinned",

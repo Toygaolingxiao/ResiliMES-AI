@@ -1,5 +1,13 @@
 # Demo script
 
+> **Historical record (status checked 2026-12-15).** This is a hackathon
+> submission-era document, kept as the record of what was claimed and
+> filmed then. It is not a statement of current capability or roadmap.
+> Current status: README "Status as of 2026-12-15"; contracts in
+> [specs/scheduling/](specs/scheduling/), [design/DATA_SCHEMA.md](design/DATA_SCHEMA.md),
+> and [design/CONSTRAINT_SEMANTICS.md](design/CONSTRAINT_SEMANTICS.md)
+> (contract layers, not yet wired into dispatch/KPI/RL/simulator).
+
 > **Submission film:** the shot list is [DEMO_VIDEO_SCRIPT.md](DEMO_VIDEO_SCRIPT.md): the planning-layer default, the hard Q-time study, the AI evidence tab and one live Nemotron request. This file holds the setup for it ("Before you hit record") and the six-lot bay walk-through.
 
 Target length: 2:45–3:15. English narration. Film the console full screen. Hide `.env`. Do not read a token aloud.

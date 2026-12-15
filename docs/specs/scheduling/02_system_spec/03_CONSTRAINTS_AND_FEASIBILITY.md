@@ -1,5 +1,7 @@
 # 第 3 册 · 约束与三值可行性式样（Constraints & Feasibility）
 
+> **状态（2026-12-15）**：本规格已随 PR #215 合并进 `main`，契约版本为单一 `scheduling.io/v2`；23 份分表覆盖 `resilimes/schema/catalog.py` 的 41 个数据集（typed schema，#209），约束编号 C01–C33 与 `docs/design/CONSTRAINT_SEMANTICS.md`（33 类约束语义，#208）一致。本文件是契约层规格，不表示引擎已逐类实现 33 类约束，也不表示 typed schema 已配线到生产消费者；实现状态以 Issue #211 为准。
+
 - **所属规格**：`SCHED-SS-v2.3` / 第 3 册（契约版本 `scheduling.io/v2`）
 - **覆盖要件**：`REQ-C-01~10`、`REQ-E-01`、`REQ-NF-03`
 - **唯一编号与语义基准**：[CONSTRAINT_SEMANTICS.md](../../../design/CONSTRAINT_SEMANTICS.md)（33 类约束与 7 条公共契约；本文全部 33 个 `C01–C33` 编号及英文规范标题均经自动测试逐条核对）

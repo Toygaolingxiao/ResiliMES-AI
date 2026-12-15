@@ -1,5 +1,7 @@
 # 分表 09 · 机台保养与计划停机日历（`maintenance_windows.parquet`）
 
+> **状态（2026-12-15）**：本规格已随 PR #215 合并进 `main`，契约版本为单一 `scheduling.io/v2`；23 份分表覆盖 `resilimes/schema/catalog.py` 的 41 个数据集（typed schema，#209），约束编号 C01–C33 与 `docs/design/CONSTRAINT_SEMANTICS.md`（33 类约束语义，#208）一致。本文件是契约层规格，不表示引擎已逐类实现 33 类约束，也不表示 typed schema 已配线到生产消费者；实现状态以 Issue #211 为准。
+
 - **表名**：`maintenance_windows`（以 `v2` 为主并完整吸收 `catalog.py` v1 全部列，对应计划保养日历与 SMT2020 `pmcal.txt`）
 - **类别**：准静态计划数据（独立 Parquet 文件，小时级或 CMMS 保养计划变更时刷新）
 - **刷新频率**：小时级或维修计划调整事件刷新

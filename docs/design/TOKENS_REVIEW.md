@@ -81,3 +81,12 @@ CSS/JS: scripts/regen_tokens_css.py / regen_tokens_js.py → demo/static/design/
 | `--text-warning` `#684e00` | --ground `#f4f4f4` | 7.13:1 | pass |
 | `--text-warning` `#684e00` | --bg-warning-subtle `#fcf4d6` | 7.11:1 | pass |
 | `--text-warning` `#684e00` | --layer-hover `#e8e8e8` | 6.40:1 | pass |
+
+<!-- tokens-review:hand -->
+## Status note (2026-12-15)
+
+The table above is generated from `docs/design/tokens.json` (see header);
+this hand-written note is the only part not regenerated. As of 2026-12-15
+the generated table is unchanged in this update and no token values were
+re-measured here; `tokens.json` plus the generator remain the source of
+truth.
