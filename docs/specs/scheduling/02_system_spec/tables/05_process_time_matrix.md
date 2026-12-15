@@ -1,5 +1,7 @@
 # 分表 05 · 加工与间隔时间矩阵（`process_time_matrix.parquet`）
 
+> **状态（2026-12-15）**：本规格已随 PR #215 合并进 `main`，契约版本为单一 `scheduling.io/v2`；23 份分表覆盖 `resilimes/schema/catalog.py` 的 41 个数据集（typed schema，#209），约束编号 C01–C33 与 `docs/design/CONSTRAINT_SEMANTICS.md`（33 类约束语义，#208）一致。本文件是契约层规格，不表示引擎已逐类实现 33 类约束，也不表示 typed schema 已配线到生产消费者；实现状态以 Issue #211 为准。
+
 - **表名**：`process_time_matrix`（以 `v2` 为主并完整吸收 `catalog.py` v1 全部列与枚举）
 - **类别**：高基数静态主数据（按 `wafer_count` 展开的长表规范化结构，取代按 1..25 片横铺的 50 列宽表）
 - **刷新频率**：按天或工艺标准工时更新时刷新

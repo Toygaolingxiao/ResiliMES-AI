@@ -1,5 +1,10 @@
 # Q-time-urgent override (branch `qtime-urgent`)
 
+> Status (2026-12-15): historical pre-registration and results record,
+> unchanged in this update and not re-run. For the current default gate see
+> [HARD_QTIME.md](HARD_QTIME.md); for the constraint contract see C28 in
+> `docs/design/CONSTRAINT_SEMANTICS.md` / `docs/specs/scheduling/`.
+
 ## Pre-registration
 
 Written and committed before the rule was run on any seed.

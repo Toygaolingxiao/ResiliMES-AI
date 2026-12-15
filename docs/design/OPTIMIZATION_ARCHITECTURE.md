@@ -1,8 +1,17 @@
 # 全厂优化引擎架构
 
-- 日期：2026-12-12
-- 状态：设计。本文决定模块边界和算法合同。默认派工路径在本文落地后保持不变。
-- 依据：`docs/ARCHITECTURE_LAYERS.md`、`docs/PRODUCT_ARCHITECTURE.md`、`docs/QTIME_R2.md`、`docs/HARD_QTIME.md`、`docs/SCHED_PREREG.md`。缺口清单见分支 `docs/gap-inventory` 的 `docs/roadmap/GAP_INVENTORY.md`（3.1 滚动计划、3.3 优化算法、2.1.2 投料控制）。算法调研见分支 `docs/algorithm-survey` 的 `docs/research/SCHEDULING_ALGORITHMS_SURVEY.md`。两份文档撰写时尚未合入 main；合入后以仓库内正文为准，下面的取舍按已读到的结论写死。
+- 日期：2026-12-12（状态更新：2026-12-15）
+- 状态：设计。本文决定模块边界和算法合同。默认派工路径保持不变。**下文的开关、层级与角色描述是设计目标，不是当前运行实态**；实态见紧接的「实态（2026-12-15）」。
+- 依据：`docs/ARCHITECTURE_LAYERS.md`、`docs/PRODUCT_ARCHITECTURE.md`、`docs/QTIME_R2.md`、`docs/HARD_QTIME.md`、`docs/SCHED_PREREG.md`、缺口清单 `docs/roadmap/GAP_INVENTORY.md`、算法调研 `docs/research/SCHEDULING_ALGORITHMS_SURVEY.md`（后两份撰写时在分支上，现已在仓库内）。约束与数据契约的现行规格见 `docs/specs/scheduling/`（#215：23 张分表覆盖 41 数据集、单一 `scheduling.io/v2`、编号 C01–C33 与 `docs/design/CONSTRAINT_SEMANTICS.md` 对齐）。
+
+## 实态（2026-12-15，未接线清单）
+
+- `RESILIMES_OPT_ENGINE` **未接线**：`EngineConfig.from_env()` 没有生产调用方。在生产路径上设置这个环境变量静默无效，非法值也不会报错——与下文不变量 1「其他值直接报错」的设计目标相反。在接线之前，不要按本文的开关表操作或宣称引擎已可通过环境变量打开。
+- `drl_role`、`min_confidence`、Q-time 约束图、四层 `WeightProfile` 等多部件尚无生产消费者；下文对它们的描述是合同设计，不是已生效行为。
+- CMA-ES 在全仓不存在（0 命中）；GRPO 只有名字（论文对照），没有实现。文档与对外材料不得宣称两者已实现。
+- `numpy` 未在依赖中声明（下文模块表里 `policy.py` 的「numpy PPO」即指此未声明依赖）。
+- 可选引擎的 sim_hook 重排可以绕过组批联合准入（`admit_batch`）；硬 Q-time 闸门是 origin 准入，不是全程保证（见 `docs/HARD_QTIME.md`）。
+- GDPO 2 小时训练窗护栏信号方差为 0、评估 runner 不在仓库、三臂无逐种子归档；新鲜留出种子 14–18 已被 GDPO 预注册主张占用且判定 guardrail_failed。见 `docs/design/GDPO.md` 与 `OPTIMIZATION_EVAL.md`。
 
 调研的结论直接采用：没有厂商靠单一“最优算法”。生产系统是分层混合——计划层启发式加 LP/MILP，详细排程是构造启发式加局部搜索或 CP/MILP 分解，实时派工几乎都是加权规则，再用仿真验证。半导体里比较接近的做法是 Flexciton 的分解 MILP + 启发式、大约 5 分钟滚动一次；SAP PP/DS Optimizer 是遗传加约束规划；Quintiq 明确写多数优化器是真优化和启发式的组合。Applied RTD、FabTime 是加权派工规则。
 
@@ -20,7 +29,7 @@
 
 下面几条是硬约束，实现违反任何一条就停，不合入。
 
-1. 新行为全部可选。环境变量 `RESILIMES_OPT_ENGINE` 未设置或等于 `off` 时，引擎不参与决策。合法值只有 `off`、`heuristic`、`exact`、`drl`。其他值直接报错。
+1. 新行为全部可选。环境变量 `RESILIMES_OPT_ENGINE` 未设置或等于 `off` 时，引擎不参与决策。合法值只有 `off`、`heuristic`、`exact`、`drl`。其他值直接报错。（设计目标；2026-12-15 实态：该开关未接线，设置后静默无效、非法值不报错，见文首实态清单。）
 2. 种子 1 和 2、24 小时、默认 plan 模式（不设置 `RESILIMES_SCHED_MODE`）的 KPI 必须与改动前一致。`kpi-baseline` 锁定的 7 天 plan+hard 数字（种子 1–3）和 `benchmark_ci_lock.json` 的 48 小时数字同样不许漂。漂了就停下来报告，不改基线、不合入。
 3. 全套测试在默认 plan 模式和 `RESILIMES_SCHED_MODE=strict_qtime` 下都要通过。
 4. `resilimes.explain` 仍然可以单独安装。优化包可以调用解释层的公开接口；解释层不许 import `resilimes.optimize`、仿真器或求解器。
@@ -126,7 +135,7 @@
 
 权重写在版本化的 `WeightProfile` 里：`profile_id`、`horizon`、`method`、有序的 `(因子, 权重)`、`lex_order`、`version`。内容用与 `explain.schema.canonical_json` 相同的规范 JSON 做 SHA-256，得到 `profile_hash`。改一个数就是新版本，不覆盖旧哈希。
 
-默认四套配置随包发布，但只有 `RESILIMES_OPT_ENGINE` 打开时才被读到：
+默认四套配置随包发布，设计上只有 `RESILIMES_OPT_ENGINE` 打开时才被读到（2026-12-15 实态：四层 profile 尚无生产消费者，开关亦未接线）：
 
 | 层 | 方法 | 侧重 |
 |---|---|---|
@@ -416,7 +425,7 @@ action_mask() -> 长度固定的布尔向量
 
 - 动作掩码在 `step` 里强制执行：非法动作不进入仿真，记 `fallback_reason = masked`，改由启发式选。
 - 策略抛错、或最大概率低于 `min_confidence`（默认 0.0，即默认只拦非法动作；调用方可抬高）：同样退回，记 `policy_error` 或 `low_confidence`。
-- 网络从不写入默认仿真。只有 `RESILIMES_OPT_ENGINE=drl` 才会装上 chooser。
+- 网络从不写入默认仿真。设计上只有 `RESILIMES_OPT_ENGINE=drl` 才会装上 chooser（2026-12-15 实态：开关未接线，设了不装、也不报错）。
 - 训练是离线脚本。推理若启用，用 argmax，不再采样。
 
 ### 训练与评估
@@ -487,7 +496,7 @@ resilimes/optimize/drl/evaluate.py
 
 ### 配置
 
-`EngineConfig` 不可变。字段包括：`mode`、`seed`、`horizon`（用哪一层的 profile）、`bottleneck_k`、`exact_time_limit_sec`、`drl_role`、`min_confidence`。`from_env()` 只读 `RESILIMES_OPT_ENGINE`。未设置 → `off`。不读其他环境变量。
+`EngineConfig` 不可变。字段包括：`mode`、`seed`、`horizon`（用哪一层的 profile）、`bottleneck_k`、`exact_time_limit_sec`、`drl_role`、`min_confidence`。`from_env()` 只读 `RESILIMES_OPT_ENGINE`。未设置 → `off`。不读其他环境变量。（2026-12-15 实态：`from_env()` 无生产调用，`drl_role`/`min_confidence` 无消费者。）
 
 权重 JSON 示例（字段名即合同）：
 
@@ -559,6 +568,6 @@ release caps（本引擎新增，默认不生效） │
 - 种子 1、2 的默认 24 小时运行只用来证明「没打开引擎时数字不变」。不在这两颗种子上调权重。
 - 开发与调参用账本的开发种子，并且报告里分开写。
 - 工程对照的留出块用已曝光的 9–13，标明 prior exposure。
-- 新鲜留出种子留给按 `SCHED_PREREG.md` 走完的主张。本引擎的第一份报告不是这种主张。
+- 新鲜留出种子留给按 `SCHED_PREREG.md` 走完的主张。本引擎的第一份报告不是这种主张；其后的 GDPO 主张已占用种子 14–18 并判定 guardrail_failed（见 `OPTIMIZATION_EVAL.md`），下一块新鲜种子从账本的下一连续块起。
 - Q-time 违规只当护栏。加权总分变好但硬违规变多，报告里写成护栏变差，不写成赢。
 - 噪声：`prereg.py` 写明 48 小时、每种子大约 56 个到期 lot，五种子的准时率置信区间大约 ±5.9 个百分点。短行程、小样本的差异如果落在这个量级里，报告写成「看不出来」，不写成提升。

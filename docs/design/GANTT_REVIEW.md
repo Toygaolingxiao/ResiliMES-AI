@@ -1,5 +1,10 @@
 # Gantt review
 
+> Status (2026-12-15): historical review record. The measurements, rounds,
+> and sign-offs below are as recorded at the time and have not been
+> re-measured or rewritten in this update; check the live console before
+> citing any figure as current.
+
 Three roles reviewed the Recover Gantt on the live console at 1920×1080, then the same three reviewed the implementation. Measurements below are from the page, not from a visual guess: `scrollHeight`, label rectangles, tick rectangles, and the shared window on the report.
 
 Baseline frames (the chart before this change): `screenshot_gantt_base_litho.png`, `screenshot_gantt_base_rush.png`, `screenshot_gantt_base_shortage.png`, `screenshot_gantt_base_rework.png`, `screenshot_gantt_base_qtime.png`, `screenshot_gantt_base_bylot.png`.

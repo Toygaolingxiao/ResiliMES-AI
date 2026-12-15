@@ -1,5 +1,7 @@
 # Console delivery charter — mid-version hardening project
 
+> **Status (2026-12-15):** this charter records the project as founded on 2026-11-21. It is not evidence that the acceptance gate below has passed; current status lives in the milestone/epic it names.
+
 Status: founded 2026-11-21. Owner: Toygaolingxiao (merge authority).
 Driver: Muse (delinjiang123), increments as PRs.
 Tracking: GitHub milestone "Console delivery hardening" + the epic

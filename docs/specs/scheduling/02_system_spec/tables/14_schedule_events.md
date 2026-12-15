@@ -1,5 +1,7 @@
 # 分表 14 · 机台排程事件输出表（`schedule_events` + `tool_nonprod_events` + `aux_resource_events`）
 
+> **状态（2026-12-15）**：本规格已随 PR #215 合并进 `main`，契约版本为单一 `scheduling.io/v2`；23 份分表覆盖 `resilimes/schema/catalog.py` 的 41 个数据集（typed schema，#209），约束编号 C01–C33 与 `docs/design/CONSTRAINT_SEMANTICS.md`（33 类约束语义，#208）一致。本文件是契约层规格，不表示引擎已逐类实现 33 类约束，也不表示 typed schema 已配线到生产消费者；实现状态以 Issue #211 为准。
+
 - **架构原则（底层分表存储、甘特视图合并渲染；`v2` 为主并完整吸收 `catalog.py` v1 全部 25 列）**：
   - **`schedule_events.parquet`**：**仅存储生产事件**（`IN_PROCESS / FROZEN / PLANNED`），完整保留 `catalog.py` v1 全部 **25 列**（含全部 11 个 non-nullable 列及 `sub_step_id / cast_id / sequence_index / lot_location_group_id / tool_location_group_id`），在 `schema/v2` 下再增 4 个扩展列（`unit_id / load_id / pass_count / processing_duration_ms`）。在 `feat(schema)` PR 合并前，按 `v1` 精确 25 列投影导出时 100% 通过现有 `validate_table(table, "schedule_events")`。
   - **`tool_nonprod_events.parquet`（`schema/v2` 新增子表）**：独立存储非生产机台占用事件（`SETUP / PM / DOWN / BLOCKED`），避免给生产字段填 `null`，并携带专属强类型字段。

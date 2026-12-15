@@ -1,5 +1,7 @@
 # 分表 15 · 批次流向与搬送计划表（`lot_plans.parquet` & `transfer_events.parquet`）
 
+> **状态（2026-12-15）**：本规格已随 PR #215 合并进 `main`，契约版本为单一 `scheduling.io/v2`；23 份分表覆盖 `resilimes/schema/catalog.py` 的 41 个数据集（typed schema，#209），约束编号 C01–C33 与 `docs/design/CONSTRAINT_SEMANTICS.md`（33 类约束语义，#208）一致。本文件是契约层规格，不表示引擎已逐类实现 33 类约束，也不表示 typed schema 已配线到生产消费者；实现状态以 Issue #211 为准。
+
 - **表名**：`lot_plans`（`schema/v2` 新增输出表，批次视角 `where-next` 完整轨迹，含 `TRANSFER` 搬送段与 `SKIPPED` 跳步段；搬送段可单独投影导出为 `transfer_events.parquet`）
 - **类别**：排程输出表（与分表 14 `schedule_events` 构成严格双向一致的双视角输出）
 - **主键（PK）**：`(snapshot_id, plan_id, lot_id, timeline_seq)`

@@ -1,5 +1,7 @@
 # Multi-building transport layout
 
+> **Status (2026-12-15):** historical branch study (2026-10); numbers below are that study's, not current `main` measurements. Current scale numbers: `docs/SMT2020_SCALE.md`.
+
 Branch `fab-layout`. Module `resilimes/smt/layout.py`, transport tier in
 `resilimes/smt/fab.py::transport_seconds`, switch and KPIs in
 `resilimes/smt/simulate.py`, study `resilimes/smt/layout_study.py`, tests

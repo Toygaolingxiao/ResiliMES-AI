@@ -1,16 +1,23 @@
 # ResiliMES data schema and columnar IO
 
-Status: contract + IO library in `resilimes/schema/`, **not yet wired into
-the engine**. Nothing in dispatch, KPI, RL, or the simulator imports it yet,
-and existing CSV readers remain the production input path. Statements below
-in the present tense ("uses Parquet at runtime", "the engine never…")
-describe the target contract once ingest is migrated, not current runtime
-behaviour. `validate_table` is a structural check only (columns, types,
-non-nullable nulls, duplicate primary keys, start/end intervals); it does
-not check foreign keys, enum/value ranges, or single-snapshot purity, and
-there is no `unknown` verdict path yet. The write path
-(`write_parquet`/`write_dataset`) validates before writing and refuses
-invalid tables.
+Status (2026-12-15): typed schema catalog + IO library in
+`resilimes/schema/` (PR #209: 41 datasets — 39 + 2 — 308 fields), **not yet
+wired into the engine**. It has zero production consumers: nothing in
+dispatch, KPI, RL, or the simulator imports it yet, and existing CSV readers
+remain the production input path. Statements below in the present tense
+("uses Parquet at runtime", "the engine never…") describe the target
+contract once ingest is migrated, not current runtime behaviour.
+`validate_table` is a structural check only (columns, types, non-nullable
+nulls, duplicate primary keys, start/end intervals); it does not check
+foreign keys, enum/value ranges, or single-snapshot purity, there is no
+`unknown` verdict path yet, and an empty table passes validation. The write
+path (`write_parquet`/`write_dataset`) validates before writing — including
+validate-before-cast (PR #210, with regression tests) — and refuses invalid
+tables. CI runs a dedicated data-schema job with pyarrow installed and fails
+if those tests skip (PR #212); torch/GDPO training tests still skip in CI.
+The v2 system spec in [`docs/specs/scheduling/`](../specs/scheduling/)
+(PR #215) maps these 41 datasets onto 23 table sheets under the single
+`scheduling.io/v2` contract.
 
 ## Why CSV is not the runtime format
 
@@ -52,7 +59,9 @@ engine never infers types and never loads a schedule as all-string rows.
    become long rows keyed by `wafer_count`, not 50 wide columns.
 10. **Validate at ingest.** Missing/extra columns, type mismatch, illegal null,
     duplicate primary key, and invalid intervals are explicit issues. Missing
-    master data is `unknown`, never silently allowed.
+    master data is `unknown`, never silently allowed. (Target contract: the
+    current `validate_table` covers only the structural part of this rule —
+    see the status header.)
 
 ## Snapshot and provenance
 

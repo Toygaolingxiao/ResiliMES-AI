@@ -1,5 +1,7 @@
 # 分表 21 · 批次放行计划与精细位置规则表（1 张 `v1 启用` + 3 张 `v2 预留`）
 
+> **状态（2026-12-15）**：本规格已随 PR #215 合并进 `main`，契约版本为单一 `scheduling.io/v2`；23 份分表覆盖 `resilimes/schema/catalog.py` 的 41 个数据集（typed schema，#209），约束编号 C01–C33 与 `docs/design/CONSTRAINT_SEMANTICS.md`（33 类约束语义，#208）一致。本文件是契约层规格，不表示引擎已逐类实现 33 类约束，也不表示 typed schema 已配线到生产消费者；实现状态以 Issue #211 为准。
+
 - **实现期标注**：`lot_releases` 为 **`v1 启用`**（对应 `C18` 放行时刻与投片计划）；其余 3 张位置细则表为 **`v2 预留`**（空表兼容）
 - **基线定义**：严格按 `resilimes/schema/catalog.py` 精确列定义（所有表均含 `snapshot_id` 与 `source_row_hash`）
 

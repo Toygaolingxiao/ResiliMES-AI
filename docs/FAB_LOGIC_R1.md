@@ -1,5 +1,7 @@
 # fab-logic-r1: SMT2020 operation logic
 
+> **Status (2026-12-15):** historical branch study (2026-10, base commit named below); numbers and "not built" notes are as of that branch, not current `main`. Current scale numbers: `docs/SMT2020_SCALE.md`.
+
 Branch `fab-logic-r1`, from `main` at 6b8c868. Full SMT2020 scale only: 1,313 tools, 2,156 lots. Weights, due dates, tool sets, and seeds are unchanged. The one structural change to priority is the tiered key in item 4. Commits are small and one per item.
 
 ## What changed

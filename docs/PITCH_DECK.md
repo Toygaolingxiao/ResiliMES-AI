@@ -1,5 +1,13 @@
 # Pitch deck outline
 
+> **Historical record (status checked 2026-12-15).** This is a hackathon
+> submission-era document, kept as the record of what was claimed and
+> filmed then. It is not a statement of current capability or roadmap.
+> Current status: README "Status as of 2026-12-15"; contracts in
+> [specs/scheduling/](specs/scheduling/), [design/DATA_SCHEMA.md](design/DATA_SCHEMA.md),
+> and [design/CONSTRAINT_SEMANTICS.md](design/CONSTRAINT_SEMANTICS.md)
+> (contract layers, not yet wired into dispatch/KPI/RL/simulator).
+
 The submission deck is [deck/index.html](deck/index.html): 18 slides in one offline HTML file. Diagrams are inline SVG, with no external images (arrow keys or click). Every number on a slide names its source doc in the slide footer. Open slots are yellow `[...]` chips: `[SCREENSHOT: Gantt right-click]`, `[LIVE: notes extraction P/R]`, `[LIVE: notes A/B/C]`, `[LIVE: hard-case rerun]`, `[TBD after re-record]`. Fill a slot only with a number that has a committed source.
 
 Positioning: the scheduler stays rule-based and auditable, like mainstream APS. AI makes its decisions understandable to the people who run the fab. The filmed and scored fab is the public industry benchmark (SMT2020), not a recording from a production fab.

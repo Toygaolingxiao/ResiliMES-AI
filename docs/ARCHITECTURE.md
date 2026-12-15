@@ -1,5 +1,17 @@
 # Architecture
 
+Status as of 2026-12-15. This page describes the sample-bay recovery loop
+and console. The full-fab scheduling contract is
+[scheduling specification v2](specs/scheduling/) (`scheduling.io/v2`),
+the typed data contract is [DATA_SCHEMA.md](design/DATA_SCHEMA.md), and
+the 33-class decision logic is
+[CONSTRAINT_SEMANTICS.md](design/CONSTRAINT_SEMANTICS.md). Those three
+are contract layers: the schema has no production consumer yet (dispatch,
+KPI, RL, and the simulator do not import it; CSV readers remain the
+production input path), and the engine does not implement every
+constraint class. The critic registry below is the sample-bay checker,
+not a per-class implementation of C01–C33.
+
 ResiliMES is a recovery loop for a shift supervisor. A disruption comes in. A signed contract comes out of Scout. Five Markovian chunks then sense the plant, schedule it, critique the schedule, explain it, and commit the assignments to an event log. The console renders the before and after.
 
 ## Clocks

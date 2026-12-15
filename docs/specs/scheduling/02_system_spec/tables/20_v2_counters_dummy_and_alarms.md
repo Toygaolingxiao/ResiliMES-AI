@@ -1,5 +1,7 @@
 # 分表 20 · 累计计数、调机片、报警与工厂日历表（`v2 预留` · 8 张 `catalog.py` 表）
 
+> **状态（2026-12-15）**：本规格已随 PR #215 合并进 `main`，契约版本为单一 `scheduling.io/v2`；23 份分表覆盖 `resilimes/schema/catalog.py` 的 41 个数据集（typed schema，#209），约束编号 C01–C33 与 `docs/design/CONSTRAINT_SEMANTICS.md`（33 类约束语义，#208）一致。本文件是契约层规格，不表示引擎已逐类实现 33 类约束，也不表示 typed schema 已配线到生产消费者；实现状态以 Issue #211 为准。
+
 - **实现期标注**：**`v2 预留`**（`schedule_parameters` 在 v1 读取基础窗口参数；其余 7 张表仅保留 Schema、外键与空表兼容，v1 编码期不实现累计膜厚/假片自动插入/在线报警拦截，按需在 v2 启用）
 - **基线定义**：严格按 `resilimes/schema/catalog.py` 精确列定义（所有表均含 `snapshot_id` 与 `source_row_hash`）
 

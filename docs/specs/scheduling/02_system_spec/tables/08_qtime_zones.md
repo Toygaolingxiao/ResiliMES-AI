@@ -1,5 +1,7 @@
 # 分表 08 · Q-time 规则定义表（`qtime_zones.parquet`）
 
+> **状态（2026-12-15）**：本规格已随 PR #215 合并进 `main`，契约版本为单一 `scheduling.io/v2`；23 份分表覆盖 `resilimes/schema/catalog.py` 的 41 个数据集（typed schema，#209），约束编号 C01–C33 与 `docs/design/CONSTRAINT_SEMANTICS.md`（33 类约束语义，#208）一致。本文件是契约层规格，不表示引擎已逐类实现 33 类约束，也不表示 typed schema 已配线到生产消费者；实现状态以 Issue #211 为准。
+
 - **表名**：`qtime_zones`（以 `v2` 四锚点 + 链式/嵌套设计为主，吸收 `catalog.py` v1 字段；`v1` 导入映射：`start_sequence → origin_sequence`、`end_sequence → target_sequence`、`queue_limit_s * 1000 → limit_ms`、`anchor_mode` 按源系统声明填充）
 - **类别**：静态主数据（独立 Parquet 文件 + 内存只读缓存；排程器查询尚未打开的未来 Q-time 约束，已打开的计时器单独存放在分表 13 `active_qtimes`）
 - **刷新频率**：按天或工艺规范变更时刷新

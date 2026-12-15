@@ -11,6 +11,16 @@ consumer: the S5 release-control A/B.
 Records live in `docs/prereg/`: `<claim_id>.prereg.json` and
 `<claim_id>.result.json`, next to each other, whatever the verdict.
 
+Status (2026-12-15): the procedure below is unchanged. The GDPO dispatch
+claim has since spent the fresh held-out block 14–18 under this procedure
+(pre-registered before the run, verdict `guardrail_failed`: on-time
+-3.57pp, Q-time violations +106.8 on average; checkpoint hash bound in the
+result record). Two gaps against the procedure remain open for that claim:
+the evaluation runner is not in the repository, and the three arms have no
+per-seed archive in the repo (only aggregates). The example record further
+down still shows held-out seeds 14–18 — that is an illustrative example,
+not an available block; those seeds are spent.
+
 ## Noise floor (read before registering anything)
 
 The 48h published-dues book has **56 due lots per seed**, about 10 of

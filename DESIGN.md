@@ -557,4 +557,10 @@ This file is copied unchanged (above this section) from [VoltAgent/awesome-desig
 
 **Why this one:** Carbon is IBM's system for enterprise and operations software: flat white and gray surfaces, square tiles, hairline rules, one blue accent and a strict semantic status palette, which suits a light, dense, control-room fab console better than the marketing-led systems in the collection.
 
+**Status (2026-12-15):** this file is a design reference, not a product
+status document; scheduling/data contracts live in
+`docs/specs/scheduling/`, `docs/design/DATA_SCHEMA.md`, and
+`docs/design/CONSTRAINT_SEMANTICS.md`. The style-budget counter now also
+recognises uppercase CSS spellings (2026-12-15).
+
 **How ResiliMES applies it:** the console uses the light (white/g10) theme, IBM Plex Sans and Plex Mono (vendored under `resilimes/demo/static/fonts/`, SIL OFL 1.1), 0–2px corners and no shadows. Display sizes are scaled down for an app screen (32px max). Where Carbon's single accent is not enough, fab state colours come from Carbon's tag and data-visualisation palette and keep Schedule_Viewer's hue mapping: running blue, setup orange, waiting amber, down red, PM gray (drawn hollow so it is not mistaken for idle), hot lot magenta, VIP purple, done green.

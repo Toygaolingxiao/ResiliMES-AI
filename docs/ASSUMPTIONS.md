@@ -1,5 +1,13 @@
 # Assumptions about sponsor APIs
 
+Status (2026-12-15): the sponsor-API sections below are hackathon-era
+assumptions as recorded then and were not re-verified against the live
+services in this update. The scheduling-assumption sections remain the
+record of what the simulator does; where they say a constraint is out of
+scope, several of those items have since entered the contract layer
+(`docs/design/CONSTRAINT_SEMANTICS.md`, `docs/specs/scheduling/`) without
+the engine implementing them class by class — see "Production would add".
+
 These are the contracts we could confirm from public docs, and the choices we made where the docs do not pin a byte-level format. The code sits behind `ZetarisSource`, `NightshiftProvider`, and the engine classes, so a correction is a local change.
 
 ## Zetaris
@@ -126,7 +134,12 @@ These are ResiliMES defaults on the SMT2020 simulator (`resilimes/smt`). None is
 
 ## Production would add
 
-A production line would also carry these constraints. They are out of this demo:
+A production line would also carry these constraints. They are out of this
+demo's engine. As of 2026-12-15 several are specified in the contract layer
+(the 33 classes in `docs/design/CONSTRAINT_SEMANTICS.md`, PR #208, and the
+v2 spec in `docs/specs/scheduling/`, PR #215) but the engine does not
+implement them class by class and §5 acceptance there is not met — specified
+is not the same as running:
 
 - Furnace batching
 - Implant

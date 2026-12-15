@@ -16,7 +16,7 @@
    - §6 第 1 条“给 Evidence Schema v0 补上哈希与三档字段”——`resilimes/explain/schema.py` 已有 `content_hash`（SHA-256）与三档字段（`recorded` / `attributed` / `unknown`），契约测试 `tests/test_explain_contract.py` 锁定。
    - §2.3“缺导入页”“缺可分享的只读报告页”——导入页（`resilimes/demo/static/product/import/`）与只读报告页（`resilimes/demo/static/product/report/`，可分享 URL、可回验哈希）均已实现。
 3. 评审原文与设计稿互相不点名：评审 §5 只写“完整设计稿见同一对话中的设计页”，设计稿内未提及评审文件名。两者以同日期前缀关联。
-4. “ResiliTrace”目前只是工作名，仅出现于本目录的文件中；代码与产品文档仍称 explain 层 / Evidence Schema。商标与域名核查尚未做（评审 §4.6 止损条件亦有此条）。
+4. “ResiliTrace”在归档时（2026-11-13）只是工作名、仅出现于本目录；此后已用于仓内产品文档（如 `docs/CASES.md`、`docs/CASES_PAGE.md`、`docs/DESIGN_SYSTEM.md`、`docs/QUALITY_METRICS.md`，2026-12-15 核对）。商标与域名核查状态以评审 §4.6 止损条件为准，本文不更新该状态。
 
 ## 归档公约（建议，后续归档参照）
 

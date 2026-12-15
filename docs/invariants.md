@@ -1,5 +1,14 @@
 # SMT simulator invariants and the stale-queue fix
 
+> Status (2026-12-15): the checker description below is the standing
+> reference; the sweep tables are historical runs as recorded and were not
+> re-run in this update. One open caliber item: equality at the hard
+> Q-time gate boundary is judged inconsistently across the three places
+> that decide it (see [HARD_QTIME.md](HARD_QTIME.md)); the `qtime_recount`
+> row below states this checker's own strict-`>` rule only. Constraint
+> contract: C28 in `docs/design/CONSTRAINT_SEMANTICS.md` /
+> `docs/specs/scheduling/`.
+
 ## What was wrong
 
 `try_start` cleared `waiting[lot]` for a started lot but left it in `queues[fam]`. When the step finished, `finish_lot` set the lot waiting again for its next step, in another family. The stale entry in the old family's queue then looked live again, so an idle tool of the old family could start the lot's next step. The guard in `try_start` compared only the step index, not the family. The rule was the same for every policy, so every policy in the benchmark (ResiliMES, EDD, FIFO, CR, `smt_rule`) was affected.

@@ -1,5 +1,7 @@
 # AI shift lead: propose → fork → simulate → select
 
+> **Status (2026-12-15):** historical design/study write-up from the branch named below; the code it lists is on `main`. Current scheduling contract and constraint semantics: `docs/specs/scheduling/` (PR #215) and `docs/design/CONSTRAINT_SEMANTICS.md` (#208).
+
 Branch `shift-lead-sim`, stacked on `shift-lead-progress` (#28) → `ai-shift-lead` (#24).
 **Off by default.** Nothing in the app, the API or `run_policy` uses it; it runs
 only when a study arm or a caller builds `SimShiftLead` explicitly.

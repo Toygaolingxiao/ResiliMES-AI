@@ -1,5 +1,13 @@
 # Demo video script (submission film, v2)
 
+> **Historical record (status checked 2026-12-15).** This is a hackathon
+> submission-era document, kept as the record of what was claimed and
+> filmed then. It is not a statement of current capability or roadmap.
+> Current status: README "Status as of 2026-12-15"; contracts in
+> [specs/scheduling/](specs/scheduling/), [design/DATA_SCHEMA.md](design/DATA_SCHEMA.md),
+> and [design/CONSTRAINT_SEMANTICS.md](design/CONSTRAINT_SEMANTICS.md)
+> (contract layers, not yet wired into dispatch/KPI/RL/simulator).
+
 Target **≤ 4:00** (rules: demo video 1–4 minutes, show one real request through Meterless Nightshift, hide all keys and tokens; [hackathon/HACKATHON_RULES.md](hackathon/HACKATHON_RULES.md) §4). No narration: the film is silent with burned-in English subtitles (one short line per cue, bottom centre, small white text on a grey box). Console at 1920×1080, browser zoom 100%, Light theme.
 
 **Positioning the film has to carry:** the scheduler stays rule-based and auditable, like mainstream APS. AI makes its decisions understandable to the people who run the fab.

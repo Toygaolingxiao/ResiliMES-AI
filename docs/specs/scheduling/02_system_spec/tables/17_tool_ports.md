@@ -1,5 +1,7 @@
 # 分表 17 · 机台装卸口主数据（`tool_ports.parquet`）
 
+> **状态（2026-12-15）**：本规格已随 PR #215 合并进 `main`，契约版本为单一 `scheduling.io/v2`；23 份分表覆盖 `resilimes/schema/catalog.py` 的 41 个数据集（typed schema，#209），约束编号 C01–C33 与 `docs/design/CONSTRAINT_SEMANTICS.md`（33 类约束语义，#208）一致。本文件是契约层规格，不表示引擎已逐类实现 33 类约束，也不表示 typed schema 已配线到生产消费者；实现状态以 Issue #211 为准。
+
 - **表名**：`tool_ports`（以 `v2` SEMI E87 物理装卸口设计为主，按 1 行/端口组织，并完整吸收 `catalog.py` v1 的 `port_mode_id / mode_priority / is_enabled` 端口模式列；实时占用态存放在分表 11 `tool_state_cut.port_states[]`）
 - **类别**：准静态主数据（独立 Parquet 文件 + 内存只读缓存）
 - **刷新频率**：机台端口模式调整、屏蔽或载具兼容配置变更时刷新

@@ -1,5 +1,7 @@
 # Zetaris integration notes (local, uncommitted)
 
+> **Status (2026-12-15):** local integration notes last verified 2026-10-24, now kept in the repo despite the title; treat endpoints, key expiry and paths as a dated snapshot and re-verify before use.
+
 Verified 2026-10-24 (UTC+9) against the local bundle in WSL `~/zetaris-platform`.
 
 ## Endpoints (Windows host and WSL)
@@ -16,7 +18,7 @@ Verified 2026-10-24 (UTC+9) against the local bundle in WSL `~/zetaris-platform`
    POST /api/v1.0/auth/api-key {"name":"resilimes-ai","expiryDate":"2027-01-21T15:27:36.000Z"} -> {"apiKey":"ak…"} (max 3 per user)
    GET /auth/api-key lists masked keys; DELETE /auth/api-key/{id} revokes.
    The API key works as `Authorization: Bearer <apiKey>`. X-Org-ID is REQUIRED (400 without it).
-   Current key "resilimes-ai" (id 15f5b3c2-4850-41bc-ab1f-200d651d85d5, expires 2027-01-22 00:27 UTC+9)
+   Current key "resilimes-ai" (id omitted, expires 2027-01-22 00:27 UTC+9)
    stored in WSL ~/.config/fab-mes/zetaris_api_key (0600).
 
 ## Run SQL

@@ -1,5 +1,9 @@
 # Claim ledger (claim/v1)
 
+> Status (2026-12-15): unchanged in this update. The limits below still
+> stand as written — in particular the ledger is not wired into
+> `explain()` or any report/page consumer yet.
+
 The fact-check gate (`resilimes/explain/factcheck.py`) rejects an explanation
 whose numbers or ids are not in the evidence. The claim ledger is what the
 gate leaves behind: one record per quoted value, so a later review can ask

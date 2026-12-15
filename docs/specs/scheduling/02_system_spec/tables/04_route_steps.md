@@ -1,5 +1,7 @@
 # 分表 04 · 工艺路线步骤表（`route_steps.parquet`）
 
+> **状态（2026-12-15）**：本规格已随 PR #215 合并进 `main`，契约版本为单一 `scheduling.io/v2`；23 份分表覆盖 `resilimes/schema/catalog.py` 的 41 个数据集（typed schema，#209），约束编号 C01–C33 与 `docs/design/CONSTRAINT_SEMANTICS.md`（33 类约束语义，#208）一致。本文件是契约层规格，不表示引擎已逐类实现 33 类约束，也不表示 typed schema 已配线到生产消费者；实现状态以 Issue #211 为准。
+
 - **表名**：`route_steps`（以 `v2` 为主并完整吸收 `catalog.py` v1 `route_steps` 全部列；同时可结合 `step_skip_rules` 判定抽检跳步）
 - **类别**：静态主数据（独立 Parquet 存储 + 内存只读缓存，排程器按需查表，不在 `LotStateCut` 里重复展开 200–500 步）
 - **刷新频率**：按天或工艺路线版本发布时刷新

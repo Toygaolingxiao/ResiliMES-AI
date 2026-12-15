@@ -1,5 +1,7 @@
 # SMT2020 LV/HM
 
+Provenance and current measurements: `docs/SMT2020_PROVENANCE.md` and `docs/SMT2020_SCALE.md` (2026-12-15).
+
 Kopp, Hassoun, Kalir, and Mönch, “SMT2020 — A Semiconductor Manufacturing Testbed,”
 IEEE Transactions on Semiconductor Manufacturing, vol. 33, no. 4, 2020.
 doi: [10.1109/TSM.2020.3001933](https://doi.org/10.1109/TSM.2020.3001933).

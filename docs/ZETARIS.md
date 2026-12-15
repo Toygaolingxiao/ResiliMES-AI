@@ -1,5 +1,7 @@
 # Zetaris on the owner's machine
 
+> **Status (2026-12-15):** local-machine setup notes last verified 2026-10-24 (below); endpoints and table lists may have drifted — re-verify against the local bundle before relying on them.
+
 Verified 2026-10-24 against the local bundle. The app never opens JDBC. It sends
 `Authorization: Bearer <apiKey>` and `X-Org-ID` to the REST SQL endpoint.
 `X-Org-ID` is required. `X-API-Key` alone is rejected.
@@ -37,7 +39,7 @@ down and PM window, the decision log (rule-based Q-time overrides on main,
 labelled `source='rule'`), and hourly KPIs per family. The AI evidence
 toolkit (`resilimes/evidence/`) reads it with guarded SQL: one `SELECT`,
 tables from the four datasources only, `LIMIT` at most 200
-(`resilimes/evidence/sqlguard.py`). Without Zetaris the same SQL runs on a
+(`resilimes/explain/sqlguard.py`). Without Zetaris the same SQL runs on a
 read-only SQLite mirror of the same seed files.
 
 `CREATE DATASOURCE` is sent through `run-query`. `DESCRIBE BY` allows only

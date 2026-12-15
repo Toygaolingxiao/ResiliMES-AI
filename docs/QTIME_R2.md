@@ -1,5 +1,11 @@
 # Q-time r2: dynamic risk weight, scheduling tick, reservation, full-queue batching, deadline rework
 
+> Status (2026-12-15): historical study record. Numbers below are as
+> measured on the branch named in the next paragraph and were not re-run in
+> this update. The current default hard Q-time gate is described in
+> [HARD_QTIME.md](HARD_QTIME.md); the constraint contract is C28 in
+> `docs/design/CONSTRAINT_SEMANTICS.md` / `docs/specs/scheduling/`.
+
 Branch `qtime-r2`, from `main` 641d988 (PR #21). Every number below was measured on this box (8 cores)
 with `resilimes/smt/qtime_study.py` and `resilimes/smt/stress.py`. No weights, due dates or seeds were
 changed, and the dynamic weight has no tuned constant. Q-time windows exist only on the 264 dataset

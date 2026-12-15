@@ -5,7 +5,17 @@ Schedule_Viewer (SV, `github.com/Toygaolingxiao/Schedule_Viewer`, read at `8eab9
 every SV constraint check and KPI module, says what ResiliMES-AI already does for each, and
 recommends what to port into the SMT2020 simulator next.
 
-Rules for this branch (`ui-r1`):
+Status as of 2026-12-15: the branch rules below are the historical
+conditions under which this map was written. The constraint contract is
+now [CONSTRAINT_SEMANTICS.md](design/CONSTRAINT_SEMANTICS.md) (33 classes,
+C01–C33; contract only — the engine does not implement every class and
+there is no per-class implementation-status reconciliation), the typed
+data contract is [DATA_SCHEMA.md](design/DATA_SCHEMA.md) (not yet wired
+into dispatch/KPI/RL/simulator), and the scheduling contract is
+[specification v2](specs/scheduling/). Source-system
+table and system names have been genericised in this public copy.
+
+Rules for this branch (`ui-r1`, historical):
 
 - No SV data file is used. All numbers come from the SMT2020 run (public industry benchmark).
 - SV KPI logic is ported (plain Python, no pandas) into `resilimes/smt/kpi.py`, tested in
@@ -22,12 +32,15 @@ The detailed generic decision logic for all 33 constraint classes now lives in
 document is the implementation contract for masks, state transitions, boundary
 conditions, missing-data policy, and validator tests; this file remains the
 reuse/coverage map. The typed columnar replacement for the CSV-folder input
-shape is specified and implemented in [`docs/design/DATA_SCHEMA.md`](design/DATA_SCHEMA.md)
-and `resilimes/schema/`.
+shape is specified in [`docs/design/DATA_SCHEMA.md`](design/DATA_SCHEMA.md)
+with an IO library in `resilimes/schema/`; it is **not yet wired** into
+dispatch, KPI, RL, or the simulator, and CSV readers remain the
+production input path. Its `validate` is structural only (no foreign-key,
+value-range, snapshot-purity, or `unknown` checks).
 
 ## 1. KPI modules (`apps/kpi/kpi_engine/src/kpi_modules/`)
 
-All take SV's `schedule_df` (one row per lot-step: lot, equipment, start, end, setup,
+All take SV's schedule frame (one row per lot-step: lot, equipment, start, end, setup,
 recipe, due date, priority) plus `analysis_start_time/end_time`.
 
 | SV module | What it computes | ResiliMES-AI |
@@ -49,48 +62,45 @@ recipe, due date, priority) plus `analysis_start_time/end_time`.
 ## 2. Constraint checks (`libs/constraints/check_*.py`)
 
 Each is `check_x(input, output) -> bool` where `input` is SV's master tables (CSV/Parquet
-from the MES) and `output` the schedule result. Grouped by how much they matter for SMT2020.
+exports) and `output` the schedule result. Grouped by how much they matter for SMT2020.
 
 ### 2a. Already covered
 
 | SV check | What it verifies (inputs) | ResiliMES-AI |
 | --- | --- | --- |
-| `check_equipment_capability` | Tool is in the capable list for the logical recipe (`RTS_Eqp_Arrange_Info`) | sim + check `family` (tool belongs to the step's family) |
-| `check_process_order` | Steps run in route order, next starts after previous ends; skip only where allowed (`Operation_Info`, `OPE_JUMP`) | sim + check `route_order`, `sampling` (lot-ID sampling skips) |
-| `check_parallel_processing` | Concurrent batches per tool ≤ max (`Eqp_Info.EqpMaxProcessingCnt`) | sim + check `tool_overlap` (one piece per tool) |
-| `check_batch_size` | Lots/wafers per batch ≤ max (`Eqp_Info.MaxBatchSize_*`) | sim + check `batch`, `batch_min` (BATCHMN floor with logged reason) |
-| `check_maintenance` | No start inside a PM window (`RTS_A3_STOP_EQP_P3`) | sim + check `pm_overlap`, `down_start` |
-| `check_interval_setup` | Setup (and interval) time between runs matches the setup matrix (`SETUP`, `INTERVAL`) | sim: sequence-dependent setup from `setup.txt`; interval/dummy part n/a. No after-the-fact check (**missing check**) |
-| `check_tact` | Process time matches the master (`MT_TABLE_MATRIX`, `Operation_Info`) | sim uses dataset times; no after-the-fact check (**missing check**) |
-| `check_qtime_zone` | Zone start→end within limit (`QTIME_ZONE`) | sim counts violations; check `qtime_recount`. Being reworked on `qtime-urgent` |
-| `check_lot_release_time` | No start before release (`USER_INPUT_SCHEDULE.RELEASE_DATE`) | sim: lots start from the dataset's WIP/releases only |
-| `check_rework_return` | Return step after rework is the defined one (`Rework_Return_Ope`) | sim + check `rework_redo` (breakdown rework redoes the same step) |
-| `check_cf_machine_memory` / "号機覚え" part of `check_flow_fab_restriction` | Same lot uses the same tool across linked steps | sim + check `dedication` (litho layer pinned to first-layer scanner, re-pinned if down) |
+| `check_equipment_capability` | Tool is in the capable list for the logical recipe | sim + check `family` (tool belongs to the step's family) |
+| `check_process_order` | Steps run in route order, next starts after previous ends; skip only where allowed | sim + check `route_order`, `sampling` (lot-ID sampling skips) |
+| `check_parallel_processing` | Concurrent batches per tool ≤ max | sim + check `tool_overlap` (one piece per tool) |
+| `check_batch_size` | Lots/wafers per batch ≤ max | sim + check `batch`, `batch_min` (BATCHMN floor with logged reason) |
+| `check_maintenance` | No start inside a PM window | sim + check `pm_overlap`, `down_start` |
+| `check_interval_setup` | Setup (and interval) time between runs matches the setup matrix | sim: sequence-dependent setup from `setup.txt`; interval/dummy part n/a. No after-the-fact check (**missing check**) |
+| `check_tact` | Process time matches the master | sim uses dataset times; no after-the-fact check (**missing check**) |
+| `check_qtime_zone` | Zone start→end within limit | sim counts violations; check `qtime_recount`. Being reworked on `qtime-urgent` |
+| `check_lot_release_time` | No start before release | sim: lots start from the dataset's WIP/releases only |
+| `check_rework_return` | Return step after rework is the defined one | sim + check `rework_redo` (breakdown rework redoes the same step) |
+| machine-memory / flow-restriction checks | Same lot uses the same tool across linked steps | sim + check `dedication` (litho layer pinned to first-layer scanner, re-pinned if down) |
 
 ### 2b. Missing, and would change dispatch if ported
 
 | SV check | What it verifies (inputs) | ResiliMES-AI |
 | --- | --- | --- |
-| `check_hold_and_release` | ONHOLD lots start only after release time (`Lot_Info.HOLD_*`) | missing (only rework holds) |
-| `check_inhibit` | Tool×recipe/product inhibits, with lot exceptions (`Inhibit*`, `Operation_Info`) | missing |
-| `check_online_alarm` | No start for alarmed tool/lot/recipe after alarm time (`EqpAlarmNGListsForRTS`) | missing |
-| `check_cumulative_maintenance` | Film-thickness / dummy-wafer counters force PM before alarm (`ADDITION_*`, `DIFF_FILM`) | missing (SMT2020 has calendar PM only) |
-| `check_reticle_constraint` | Active reticle present on scanner, reticle capacity (`RTS_ReticleInfo`) | missing (SMT2020 has no reticles) |
-| `check_conditioning_dummy` | Dummy lot inserted after long idle (`RTS_DummyDeviceGmst`) | missing |
+| `check_hold_and_release` | Held lots start only after release time | missing (only rework holds) |
+| `check_inhibit` | Tool×recipe/product inhibits, with lot exceptions | missing |
+| `check_online_alarm` | No start for alarmed tool/lot/recipe after alarm time | missing |
+| `check_cumulative_maintenance` | Film-thickness / dummy-wafer counters force PM before alarm | missing (SMT2020 has calendar PM only) |
+| `check_reticle_constraint` | Active reticle present on scanner, reticle capacity | missing (SMT2020 has no reticles) |
+| `check_conditioning_dummy` | Dummy lot inserted after long idle | missing |
 | `check_pilot_segment_block` | Followers wait until pilot lot leaves the segment | missing |
-| `check_non_working_day` | No processing on non-working days (`RTS_WARKING_PLAN`) | n/a (fab runs 24/7 in SMT2020) |
-| `check_excluded_eqps` | No start on tools with excluded port status (`SCHEDULE_PARAMETER`) | missing (closest: down calendar) |
-| `check_excluded_lots` | Finished/shipped lots never scheduled (`Lot_Info`) | covered implicitly (done lots leave the sim) |
+| `check_non_working_day` | No processing on non-working days | n/a (fab runs 24/7 in SMT2020) |
+| `check_excluded_eqps` | No start on tools with excluded port status | missing (closest: down calendar) |
+| `check_excluded_lots` | Finished/shipped lots never scheduled | covered implicitly (done lots leave the sim) |
 
 ### 2c. Site- or MES-specific (keep out of the SMT2020 sim)
 
-`check_flow_fab_restriction` (remeasure tool, MES designate, pilot return, dispatch
-reservation, in-transit lot, flow/lot fab restriction), `check_pathfinder_compliance`,
-`check_neo_compliance`, `check_siview_eqp`, `check_lot_eqp_restriction`,
-`check_css_recipe`, `check_css_special_instruction`, `check_impla_gas_type`,
-`check_bonding_constraint`, `check_branch_return`, `check_prohibited_transfer`,
-`check_transfer_capacity`. These read customer MES tables (SiView, NEO, Pathfinder, CSS,
-transport base) that SMT2020 does not have. They stay valuable for the "real fab adapter"
+Flow/fab restriction, external-system compliance, lot–tool restriction,
+recipe/special-instruction, gas-type, bonding, branch-return, prohibited-
+transfer, and transfer-capacity checks. These read site-specific source
+tables that SMT2020 does not have. They stay valuable for the "real fab adapter"
 story but have nothing to bind to in the benchmark.
 
 Framework files: `validator.py` (`ScheduleConstraintValidator`, runs all checks,
@@ -100,7 +110,9 @@ counterpart is `check_trace` + `CHECKS` in `invariants.py` and the "Checks" tab.
 
 ## 3. Recommendation: what to port next
 
-Order is by demo value per hour of risk. None should land until `qtime-urgent` merges.
+Order is by demo value per hour of risk (historical ordering; re-evaluate
+against CONSTRAINT_SEMANTICS.md before porting — several items below are
+now specified there as contract, which is not the same as implemented).
 
 1. **Setup and tact re-check (post-run, check only).** Port the comparison half of
    `check_interval_setup` and `check_tact` into `invariants.py` as `setup_matrix` and
