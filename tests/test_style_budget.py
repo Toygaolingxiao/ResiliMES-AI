@@ -720,3 +720,35 @@ def test_js_inline_style_carriers_are_pinned() -> None:
         f"cssText/setProperty/createElement('style') family appeared: {dom_apis}; "
         "pin it deliberately in the same PR if it is intended"
     )
+
+
+def test_counter_patterns_are_ascii_case_insensitive() -> None:
+    """Candidate 21: uppercase CSS spellings must not escape counting.
+
+    CSS property names, units, function names, at-rules and media
+    features are ASCII case-insensitive, so PADDING: 99PX renders
+    exactly like padding: 99px. The five counter patterns (_SPACE,
+    _PX_VALUE, _FONT, _BP, _RGBA) carry IGNORECASE|ASCII; _FONT/_BP
+    have no line-level helper, so they are pinned directly here.
+    Counterexamples pin that on-ladder uppercase values stay uncounted,
+    the border guard still works in uppercase, and custom properties
+    (case-sensitive by spec) stay out of the spacing count.
+    """
+    from resilimes.design.violations import _BP, _FONT
+
+    spacing_cases = [
+        ("PADDING: 99px;", 1),
+        ("padding: 99PX;", 1),
+        ("PaDdInG: 99Px;", 1),
+        ("PADDING-TOP: 99PX;", 1),
+        ("PADDING: 16PX;", 0),
+        ("BORDER-TOP: 1PX;", 0),
+        ("--PADDING: 99px;", 0),
+        ("padding/**/: 99px;", 1),
+    ]
+    for line, expected in spacing_cases:
+        assert count_spacing_line(line) == expected, line
+    assert count_color_line("color: RGBA(1, 2, 3, 0.4);") == (0, 1)
+    assert count_color_line("--INK: RGBA(1, 2, 3, 0.4); color: RGBA(1, 2, 3, 0.4);") == (0, 1)
+    assert _FONT.findall("FONT-SIZE: 99PX;") == ["99"]
+    assert _BP.findall("@MEDIA (MAX-WIDTH: 999PX) {") == ["999"]

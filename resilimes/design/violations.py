@@ -19,8 +19,13 @@ BASELINE_PATH = ROOT / "docs" / "design" / "VIOLATION_BUDGET_BASELINE.json"
 STATIC = ROOT / "resilimes" / "demo" / "static"
 _TOKEN_EMIT = STATIC / "design"
 
+# CSS property names, units, function names, at-rules and media features
+# are ASCII case-insensitive, so the five patterns below carry
+# IGNORECASE|ASCII (candidate 21: uppercase spellings used to escape
+# counting entirely). _HEX already covers both cases; custom property
+# names ARE case-sensitive and _TOKEN_DEF is deliberately unchanged.
 _HEX = re.compile(r"#[0-9a-fA-F]{3,8}\b")
-_RGBA = re.compile(r"rgba?\([^)]+\)")
+_RGBA = re.compile(r"rgba?\([^)]+\)", re.IGNORECASE | re.ASCII)
 # A spacing declaration: <property>: <value>, where the property is one of
 # padding/margin/gap/row-gap/column-gap/inset/border-spacing, a grid gap
 # (grid-gap/grid-row-gap/grid-column-gap), a padding-/margin-/scroll- side
@@ -53,11 +58,12 @@ _SPACE = re.compile(
     r"(?:top|right|bottom|left)|"
     r"padding|margin|gap|row-gap|column-gap|inset|"
     r"scroll-padding|scroll-margin|"
-    r"top|right|bottom|left)\s*:([^;{}]*)"
+    r"top|right|bottom|left)\s*:([^;{}]*)",
+    re.IGNORECASE | re.ASCII,
 )
-_PX_VALUE = re.compile(r"(\d+(?:\.\d+)?)px")
-_FONT = re.compile(r"font-size:\s*([\d.]+)px")
-_BP = re.compile(r"@media[^{]*?(?:max|min)-width:\s*(\d+)px")
+_PX_VALUE = re.compile(r"(\d+(?:\.\d+)?)px", re.IGNORECASE | re.ASCII)
+_FONT = re.compile(r"font-size:\s*([\d.]+)px", re.IGNORECASE | re.ASCII)
+_BP = re.compile(r"@media[^{]*?(?:max|min)-width:\s*(\d+)px", re.IGNORECASE | re.ASCII)
 _TOKEN_DEF = re.compile(r"^\s*--[\w-]+\s*:")
 
 _ALLOWED_SPACE = {0, 4, 8, 12, 16}
