@@ -244,6 +244,12 @@
       "file": "tests/test_style_budget.py",
       "node": "test_counter_patterns_are_ascii_case_insensitive",
       "why": "Candidate 21 — uppercase CSS spellings (PADDING/99PX/RGBA) must not escape the style-budget counters"
+    },
+    {
+      "id": "ci-docs-fast-path-not-bypassable",
+      "file": "tests/test_ci_docs_fast_path.py",
+      "node": "test_rename_of_code_to_markdown_is_not_docs_only",
+      "why": "#217 follow-up — renaming code to .md or touching agent-instruction/KPI-claim markdown must not take the docs-only CI fast path"
     }
   ],
   "doc_headings": [
