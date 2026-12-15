@@ -377,3 +377,29 @@ def test_phase2_second_pass_hardening_invariants() -> None:
     for doc in (ss03, t10, t14):
         assert "MOUNT" in doc
         assert "aux_inventory_capacity" in doc
+
+
+def test_phase3_basic_design_locks_core_decisions() -> None:
+    bd_path = SPEC_DIR / "03_BASIC_DESIGN.md"
+    assert bd_path.exists(), "03_BASIC_DESIGN.md must exist for Phase 3"
+    bd = bd_path.read_text(encoding="utf-8")
+    for token in (
+        "SCHED-BD-v1.0",
+        "BD-01",
+        "BD-02",
+        "BD-03",
+        "BD-04",
+        "resilimes/scheduling/",
+        "MasterDataRegistry",
+        "PlanningBaselineCache",
+        "CutBuilder",
+        "ConstraintRegistry",
+        "HeuristicScheduler",
+        "HybridCpSatScheduler",
+        "DrlMaskedScheduler",
+        "RollingController",
+        "OutputValidator",
+        "score_schedule",
+        "resilimes_sched_core",
+    ):
+        assert token in bd, f"03_BASIC_DESIGN.md missing required token: {token}"
