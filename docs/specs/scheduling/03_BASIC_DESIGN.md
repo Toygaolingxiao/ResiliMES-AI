@@ -2,9 +2,9 @@
 
 > **状态（2026-12-15）**：本文件对应 V-Model 阶段 3（基础设计），建立在阶段 1 [01_REQUIREMENTS.md](./01_REQUIREMENTS.md)（`SCHED-RD-v1.1`）与阶段 2 [02_system_spec/00_INDEX.md](./02_system_spec/00_INDEX.md)（`SCHED-SS-v2.3`）之上，尚未进入阶段 7 生产代码实装；实际实现进度以 GitHub Issue #211 为准。
 
-- **文档编号**：`SCHED-BD-v1.0`（契约版本 `scheduling.io/v2`）
-- **日期**：2026-12-15
-- **状态**：初稿完成，待评审定稿（阶段 3：基础设计）
+- **文档编号**：`SCHED-BD-v1.1`（契约版本 `scheduling.io/v2`）
+- **日期**：2026-12-16
+- **状态**：已按独立第三方跨阶段审核（Phase 1→2→3）意见修订定稿（阶段 3：基础设计）
 - **上位文档**：[01_REQUIREMENTS.md](./01_REQUIREMENTS.md)、[02_system_spec/00_INDEX.md](./02_system_spec/00_INDEX.md)
 - **协同基线**：`resilimes/schema/catalog.py`、`resilimes/schema/arrow.py`、`resilimes/planning/baseline.py`、`resilimes/priority/view.py`、`resilimes/optimize/explain_bridge.py`、`docs/design/CONSTRAINT_SEMANTICS.md`
 
@@ -19,77 +19,94 @@
 | **`BD-01`** | **包边界与单向依赖** | 独立新建 `resilimes/scheduling/`；现有 `resilimes/optimize/`、`resilimes/smt/`、`resilimes/dispatch/` 保持只读不动，仅通过 `resilimes/scheduling/adapters/` 单向接入。 | 保证默认派工路径与既有 7 天/48 小时 KPI 基线逐位零漂移（`REQ-NF-04`、`REQ-NF-05`）。 |
 | **`BD-02`** | **内存契约与 `schema/v2` 同步升级** | 阶段 7 同一批次内同步落地纯 Python 不可变内存契约（`ScheduleInput / ScheduleOutput`）与 `resilimes/schema/` `v2`（扩展 `catalog.py`、`arrow.py`、`validate.py`），同时保留 `v1` 精确列投影导出模式。 | 消除内存模型与 Parquet/Arrow 磁盘落盘之间的两套转换层，离线重放包与 `validate_table()` 从第一天就统一。 |
 | **`BD-03`** | **分两批实装排程解法** | **Wave 1**：`MasterDataRegistry` + `PlanningBaselineCache` + `CutBuilder` + 统一 `ConstraintRegistry` + `OutputValidator` + `score_schedule` + `HeuristicScheduler` + `HybridCpSatScheduler` + `RollingController` + `SMT2020SyntheticAdapter` + `ReplayIO`；<br>**Wave 2**：在同一 `Scheduler` 协议上接入 `DrlMaskedScheduler`（支撑 GDPO / GRPO / PPO 对照实验与论文评测）。 | 先用确定性底座把 24h 全厂验证和离线重放跑稳，再让 DRL 在零语义漂移的环境里做公平对比。 |
-| **`BD-04`** | **路线 A：Rust / PyO3 迁移边界** | 纯值对象与零回调边界覆盖 **`CutBuilder` + `ConstraintRegistry` + `HeuristicScheduler` + `RollingController`**（全部热路径与滚动控制状态机）。 | Python 先锁定全部业务语义与黄金测试集，后续逐模块迁入 Rust（`resilimes_sched_core` PyO3 扩展）时，可直接用同一套离线重放包做逐位回归比对。 |
+| **`BD-04`** | **路线 A：Rust / PyO3 迁移边界** | 纯值对象与零回调边界覆盖 **`CutBuilder` + `ConstraintRegistry` + `HeuristicScheduler` + `RollingControllerStateMachine`（Sans-I/O 纯状态机）**；单飞锁线程调度与求解器进程/库调用留在薄 Python `RollingRunner` 壳层。 | Python 先锁定全部业务语义与黄金测试集，后续逐模块迁入 Rust（`resilimes_sched_core` PyO3 扩展）时，可直接用同一套离线重放包做逐位回归比对。 |
 
 ---
 
 ## 2. 系统模块架构与单向依赖边界
 
-### 2.1 分层组件图
+### 2.1 分层依赖图（统一箭头语义：`A --> B` 表示 `A` 依赖 / 导入 `B`，严格无环 DAG）
 
 ```mermaid
 flowchart TB
-    subgraph ReadOnly["现有仓库只读上游 (不反向依赖 scheduling)"]
-        SMT["resilimes/smt/* (仿真器状态)"]
-        PLAN["resilimes/planning/baseline.py (P1 基线)"]
-        PRIO["resilimes/priority/view.py (P4 优先度)"]
-        EXP["resilimes/explain/* & optimize/explain_bridge.py (P5 证据)"]
-        SCH["resilimes/schema/* (catalog v2 + arrow + validate)"]
-    end
-
     subgraph Core["resilimes/scheduling/ (新建独立排程核心)"]
-        TYPES["types/ (不可变值对象: Input, Output, Cut, Audit, Feedback)"]
-        CACHE["cache/ (MasterDataRegistry, PlanningBaselineCache)"]
-        CUT["cut/ (CutBuilder 7 步裁定 + 三级诊断)"]
-        CONST["constraints/ (ConstraintRegistry: 三值可行性 + 18 项 v1 语义)"]
-        VAL["validation/ (OutputValidator 双视图双射 + 硬校验 + score_schedule)"]
-        SOLV["solvers/ (Scheduler 协议, Heuristic, HybridCpSat, Wave2 DRL)"]
-        CTRL["control/ (RollingController 8 场景状态机 + 单飞锁 + P3 消费接口)"]
+        ADP["adapters/ (SMT2020, Planning/Priority, Sample, ExplainBridge)"]
         IO["io/ (规范 JSON, Parquet v2/v1 投影, ReplayBundle)"]
-        ADP["adapters/ (SMT2020SyntheticAdapter, SampleAdapter, ExplainBridgeAdapter)"]
+        CTRL["control/ (RollingControllerStateMachine, RollingRunner, DispatchConsumer)"]
+        SOLV_ADV["solvers/hybrid_cpsat & solvers/drl"]
+        SOLV_HEUR["solvers/heuristic"]
+        SOLV_PROTO["solvers/protocol"]
+        VAL["validation/ (OutputValidator, diff_metrics, score_schedule)"]
+        CUT["cut/ (CutBuilder 7 步裁定 + 双哈希)"]
+        CONST["constraints/ (ConstraintRegistry 18 项 v1 语义)"]
+        CACHE["cache/ (MasterDataRegistry, PlanningBaselineCache)"]
+        TYPES["types/ (不可变值对象与排序 KV 元组)"]
     end
 
-    SMT --> ADP
-    PLAN --> ADP
-    PRIO --> ADP
-    ADP --> CACHE
+    subgraph ReadOnly["现有仓库只读模块 (严禁反向导入 scheduling)"]
+        SMT["resilimes/smt/*"]
+        PLAN["resilimes/planning/baseline.py"]
+        PRIO["resilimes/priority/view.py"]
+        EXP["resilimes/explain/* & optimize/explain_bridge.py"]
+        SCH["resilimes/schema/* (v1 默认 + v2 注册表)"]
+    end
+
+    ADP --> CTRL
     ADP --> CUT
-    SCH --> IO
-    SCH --> CACHE
-
-    TYPES --> CACHE
-    TYPES --> CUT
-    TYPES --> CONST
-    TYPES --> VAL
-    TYPES --> SOLV
-    TYPES --> CTRL
-    TYPES --> IO
-
-    CACHE --> CUT
-    CACHE --> CONST
-    CUT --> CTRL
-    CONST --> SOLV
-    CONST --> VAL
-    CONST --> CTRL
-    VAL --> CTRL
-    SOLV --> CTRL
-    CTRL --> IO
-    CTRL --> ADP
+    ADP --> CACHE
+    ADP --> TYPES
+    ADP --> SMT
+    ADP --> PLAN
+    ADP --> PRIO
     ADP --> EXP
+
+    IO --> TYPES
+    IO --> SCH
+
+    CTRL --> CUT
+    CTRL --> CONST
+    CTRL --> VAL
+    CTRL --> SOLV_PROTO
+    CTRL --> TYPES
+
+    SOLV_ADV --> SOLV_HEUR
+    SOLV_ADV --> CONST
+    SOLV_ADV --> CACHE
+    SOLV_ADV --> TYPES
+
+    SOLV_HEUR --> SOLV_PROTO
+    SOLV_HEUR --> CONST
+    SOLV_HEUR --> CACHE
+    SOLV_HEUR --> TYPES
+
+    SOLV_PROTO --> TYPES
+    VAL --> CONST
+    VAL --> CACHE
+    VAL --> TYPES
+    CUT --> CONST
+    CUT --> CACHE
+    CUT --> TYPES
+    CONST --> CACHE
+    CONST --> TYPES
+    CACHE --> TYPES
 ```
 
-### 2.2 严格单向导入规则（由自动化依赖测试强制检查）
+### 2.2 严格单向导入规则（DAG 分层，由自动化依赖测试强制检查）
 
-| 模块 | 允许导入 | 严禁导入 |
-|---|---|---|
-| `resilimes.scheduling.types` | 仅 Python 标准库（`dataclasses`, `typing`, `enum`） | 任何业务模块、`pyarrow`、`ortools`、`torch`、`resilimes.smt` |
-| `resilimes.scheduling.cache` / `cut` / `constraints` / `validation` / `control` | `scheduling.types`、标准库 | `resilimes.smt.*`、`resilimes.optimize.*`、`resilimes.explain.*`、`ortools`、`torch` |
-| `resilimes.scheduling.solvers.heuristic` | `scheduling.types`、`cache`、`constraints`、`validation` | `ortools`、`torch`、`resilimes.smt.*` |
-| `resilimes.scheduling.solvers.hybrid_cpsat` | `heuristic`、`constraints`、可选 `ortools`（缺省降级 `"unavailable"`） | `torch`、`resilimes.smt.*` |
-| `resilimes.scheduling.solvers.drl`（Wave 2） | `scheduling.types`、`constraints`、可选 `torch`（缺省降级 `"unavailable"`） | `resilimes.smt.*`、`ortools` |
-| `resilimes.scheduling.io` | `scheduling.types`、`resilimes.schema.*`（`pyarrow` 可选） | `resilimes.smt.*`、`ortools`、`torch` |
-| `resilimes.scheduling.adapters` | `scheduling.*` 及上游 `smt` / `planning` / `priority` / `optimize.explain_bridge` | 不得向 `resilimes.smt` 写回隐式全局状态 |
-| `resilimes.explain` / `resilimes.smt` / `resilimes.dispatch` | 保持现有依赖不变 | **严禁反向导入 `resilimes.scheduling`**（`REQ-NF-05`） |
+| 层级 | 模块 | 允许导入（含标准库） | 严禁导入 |
+|---|---|---|---|
+| L0 | `resilimes.scheduling.types` | 仅 Python 标准库（`dataclasses`, `typing`, `enum`） | 任何业务模块、`pyarrow`、`ortools`、`torch`、`resilimes.smt` |
+| L1 | `resilimes.scheduling.cache` | `scheduling.types` | `cut`、`constraints`、`validation`、`solvers`、`control`、`resilimes.smt/planning/priority` |
+| L2 | `resilimes.scheduling.constraints` | `scheduling.types`、`scheduling.cache` | `cut`、`validation`、`solvers`、`control`、`ortools`、`torch`、`resilimes.smt` |
+| L3 | `resilimes.scheduling.cut` / `validation` | `scheduling.types`、`scheduling.cache`、`scheduling.constraints` | `solvers`、`control`、`io`、`adapters`、`ortools`、`torch`、`resilimes.smt` |
+| L3 | `resilimes.scheduling.solvers.protocol` | `scheduling.types` | 任何具体求解器实现与第三方求解库 |
+| L4 | `resilimes.scheduling.solvers.heuristic` | `scheduling.types`、`cache`、`constraints`、`solvers.protocol` | `hybrid_cpsat`、`drl`、`control`、`ortools`、`torch`、`resilimes.smt` |
+| L5 | `resilimes.scheduling.solvers.hybrid_cpsat` | `scheduling.types`、`cache`、`constraints`、`solvers.protocol`、`solvers.heuristic`、可选 `ortools` | `drl`、`torch`、`resilimes.smt` |
+| L5 | `resilimes.scheduling.solvers.drl`（Wave 2） | `scheduling.types`、`cache`、`constraints`、`solvers.protocol`、`solvers.heuristic`、可选 `torch` | `hybrid_cpsat`、`ortools`、`resilimes.smt` |
+| L6 | `resilimes.scheduling.control` | `scheduling.types`、`cache`、`cut`、`constraints`、`validation`、`solvers.protocol` | 具体求解器实现、`io`、`adapters`、`ortools`、`torch`、`resilimes.smt` |
+| L6 | `resilimes.scheduling.io` | `scheduling.types`、`resilimes.schema.*`（`pyarrow` 可选） | `control`、`adapters`、`resilimes.smt`、`ortools`、`torch` |
+| L7 | `resilimes.scheduling.adapters` | `scheduling.*` 及上游 `smt` / `planning` / `priority` / `optimize.explain_bridge` | 不得向 `resilimes.smt` 写回隐式全局状态 |
+| 只读 | `resilimes.explain` / `resilimes.smt` / `resilimes.dispatch` | 保持现有依赖不变 | **严禁反向导入 `resilimes.scheduling`**（`REQ-NF-05`） |
 
 ---
 
@@ -143,8 +160,9 @@ resilimes/
     │   └── drl.py                         # Wave 2: 硬约束动作掩码 + 置换不变特征抽取 DRL 排程器
     ├── control/                           # 滚动控制与 P2/P3 交互（SS04）
     │   ├── triggers.py                    # 7 类触发器边沿检测、合并窗口与防风暴冷却
-    │   ├── controller.py                  # RollingController（8 场景裁决、不滚雪球续期、单飞锁）
-    │   └── dispatch_consumer.py           # P3 what-next / where-next 消费、现场否决与 9 类偏离统计
+    │   ├── state_machine.py               # RollingControllerStateMachine（Sans-I/O 纯状态机，可迁 Rust）
+    │   ├── runner.py                      # RollingRunner（薄 Python 壳：单飞锁、调用 CutBuilder/Scheduler）
+    │   └── dispatch_consumer.py           # P3 what-next / where-next 消费（接收 LiveDispatchState）与 9 类偏离统计
     ├── io/                                # 持久化与离线重放包（SS02 §5 + SS05 §6）
     │   ├── json_codec.py                  # ScheduleInput / ScheduleOutput 规范 JSON 往返
     │   ├── parquet_exporter.py            # 导出 v2 全套列式表（及 v1 25 列投影模式）
@@ -178,7 +196,7 @@ resilimes/
      - `transfer_index[(src, dst)]`、`aux_by_id`、`aux_by_group`。
    - 局部表变更（如 `inhibit_rules` 或 `maintenance_windows` 分钟级刷新）采用结构共享（Copy-on-Write）生成新 `mdm_version` 与对应 `table_versions[name]`，未变更的千万级静态索引直接复用内存引用。
 2. **`PlanningBaselineCache`**：
-   - 以 `planning_baseline_hash` 为键按天缓存全路线 `step_due_ms`（由 `PlanningBaseline` 浮点秒一次性转换为 `int64` 毫秒，并预计算各步 `standard_tact_ms`）；
+   - 由 `adapters/planning_priority.py` 在边界处将 `resilimes/planning/baseline.py` 的 `PlanningBaseline`（0-based 整数步号、浮点秒）一次性转换为纯 `scheduling.types` DTO（`step_id`、`int64` 毫秒与各步 `standard_tact_ms`）后再载入 `PlanningBaselineCache`（保持 `cache/` 零上游导入）；
    - `CutBuilder` 第 7 步只向 `ScheduleInput.targets.lot_priorities[]` 写入每个活跃批次的 `current_step_due_ms`、`current_latest_start_ms`（`= current_step_due_ms - standard_tact_ms`）及最多近 3 步 `near_step_dues_ms`，内存拷贝量从 $O(N_{\text{lots}} \times 500)$ 降至 $O(N_{\text{lots}})$。
 
 ### 4.2 `CutBuilder`（7 步确定性初始断面裁定流水线）
@@ -236,13 +254,15 @@ sequenceDiagram
 1. **`HeuristicScheduler`（Wave 1，确定性全厂 `24h` 基准）**：
    - 采用事件驱动前推构造（Discrete-Event Forward Builder），维护每个 `(tool_id, unit_id)` 的释放时间、上一炉 `recipe/gas`、当前挂载光罩与待排批队列；
    - 排序严格遵守三级硬优先序：**`OPEN_FEASIBLE` 硬 Q-time（按剩余松弛升序） > `OPEN_BREACHED` 未 Hold 批次 > 普通批次**（结合 `group_wip` 下游负荷、合批凑满等待与 P4 `urgency_key`）；
+   - **Q-time 起点准入前瞻（对应 `C28` 与 `resilimes/smt/hard_qtime.py:HardQtime.admit`）**：当候选步为 `qtime_zones` 起点工序时，除校验 `chain_in_wip < release_caps[chain_id]` 外，同步执行下游机群 EDF 剩余产能前瞻估算，避免盲目放行注定在下游违约的起点工序导致整份计划被 `OutputValidator` 拒收；
    - 每个落位决策自动生成对应 `process_interval`（若 `interval_time_ms > 0`）、`SETUP`（若 `setup_ms > 0`）、`TRANSFER`（若跨位置）与 `MOUNT / IN_USE` 辅助资源事件；
    - 同步构造 `tool_schedules` 与 `lot_plans`，从构造源头保证双视图双射。
 2. **`HybridCpSatScheduler`（Wave 1，启发式全厂 + 瓶颈精确优化）**：
    - 先调用 `HeuristicScheduler` 产出全厂 `24h` 可行暖启动解；
    - 按 `group_wip.bottleneck_load_ratio` 降序选出 **Top-K（默认 `K = 5`）个在线可用瓶颈机群**（跳过 `up_tool_count == 0` 的全宕机群；按 `queued_work_ms` 降序、`tool_group_id` 字典序打破并列）及关联 Q-time 链；
+   - **炉管合批建模粒度**：v1 精确子问题对启发式预组好的 Load（固定 `lot_members`）优化机台/腔体指派与先后顺序（不做全量 Lot→Batch 联合变量爆炸），确保 `< 2.0 s` 稳定收敛；
    - 在 `exact_window_ms`（默认 `4h`，可配 `4h–8h`）内**直接以 `int64` 毫秒**建立 OR-Tools CP-SAT `IntervalVar` 模型（不缩放到秒），将暖启动启发式解写入 `AddHint`，跨越 Top-K 边界的 Q-time 外部步骤以固定毫秒边界传入；
-   - 求解硬时限默认 `2.0 s`：得最优或更优可行解则局部写回全厂计划并顺接后续窗口，超时无可行解 / `INFEASIBLE` / 缺 `ortools` / 抛错时直接返回暖启动启发式解并填 `fallback_reason`。
+   - **4h 接缝回填协议**：求解硬时限默认 `2.0 s`；得最优或更优可行解后，锁定 `[as_of_ms, as_of_ms + exact_window_ms)` 内 Top-K 机群的精确落位，调用 `HeuristicScheduler` 从接缝处重推下游非 Top-K 步骤及 `4h` 之后窗口（确保 `C16` 间隔/换型连续、`C26` 工序先后、`C28` 跨窗 Q-time 与 `C29` 光罩互斥全部成立）再交 `OutputValidator`；超时无可行解 / `INFEASIBLE` / 缺 `ortools` / 抛错时直接返回暖启动启发式解并填 `fallback_reason`。
 3. **`DrlMaskedScheduler`（Wave 2，硬约束动作掩码全厂解法）**：
    - 复用 `HeuristicScheduler` 的事件驱动前推骨架，在每个选批决策点调用候选级（permutation-invariant）特征提取器（严格带缺失掩码，不把 `null` 编为 `0`），先用 `ConstraintRegistry` 生成布尔动作掩码（仅 `allowed` 为 `True`），再由策略网络打分选取动作或输出动态权重；
    - 任意单步掩码全空或推理抛错时，当步无缝回退 `HeuristicScheduler` 的安全选择并记录 `fallback_reason`；
@@ -250,47 +270,52 @@ sequenceDiagram
 
 ### 4.5 输出校验器与外置统一评分（`OutputValidator` & `score_schedule`）
 
-- **`OutputValidator.validate(inp, out, master)`**：
+- **`OutputValidator.validate(inp, out, master)`**：通过 `ConstraintRegistry` 对计划内全部事件执行**全量 10 类物理约束回放复核**（含 `C01` 合批、`C04/C09/C14/C15` 资格/禁用/气体/号机记忆及停机改绑、`C19` PM 窗口、`C27/C33` 搬送禁行与并发），并叠加以计划整体为对象的结构不变式校验：
   1. 双视图双射核对：`tool_schedules` 展开 `lot_members` 得到的 `(lot_id, step_id, pass_count)` 与 `lot_plans` 生产段集合逐项相等且字段一致；
-  2. 单腔并发 `<= 1`、整机并发 `<= max_parallel_count`、冻结区 FOUP `<= 可用进料口 + internal_carrier_buffer_capacity`；
-  3. `C16` 紧邻校验：`process_interval` 紧接 `prev.ends_at_ms`，`SETUP` 紧接 `next.starts_at_ms`，且 `interval.ends_at_ms <= setup.starts_at_ms`；
-  4. `C29` 光罩互斥与 `MOUNT + IN_USE <= aux_inventory_capacity`；
-  5. `C13` 定时解挂开工不早于 `hold_release_at_ms`，无限期/视界外 `HELD` 与 `unscheduled` 不出现在 `FROZEN / PLANNED`；
-  6. `C28` `OPEN_FEASIBLE` 新违约数 `expected_new_qtime_violations == 0`（含视界末 `deadline <= as_of + horizon` 未排判 `VIOLATED_NEW`），以及 `is_unjustified_retarget == False`。
-- **`score_schedule(inp, out, weight_profile) -> float`**：独立外置纯函数，避免不同求解器各自算分导致 `objective_delta` 不可比，直接供 `RollingController` 判定 `min_improve >= 2%`。
+  2. 搬送衔接核对：相邻生产段跨位置时必有对应 `TRANSFER` 段且满足 `prev.ends_at_ms <= transfer.starts_at_ms` 与 `transfer.ends_at_ms <= next.starts_at_ms`；
+  3. 单腔并发 `<= 1`、整机并发 `<= max_parallel_count`、冻结区 FOUP `<= 可用进料口 + internal_carrier_buffer_capacity`；
+  4. `C16` 紧邻校验：`process_interval` 紧接 `prev.ends_at_ms`，`SETUP` 紧接 `next.starts_at_ms`，且 `interval.ends_at_ms <= setup.starts_at_ms`；
+  5. `C29` 光罩互斥与 `MOUNT + IN_USE <= aux_inventory_capacity`；
+  6. `C13` 定时解挂开工不早于 `hold_release_at_ms`，无限期/视界外 `HELD` 与 `unscheduled` 不出现在 `FROZEN / PLANNED`；
+  7. `C28` `OPEN_FEASIBLE` 新违约数 `expected_new_qtime_violations == 0`（含视界末 `deadline <= as_of + horizon` 未排判 `VIOLATED_NEW`），以及 `is_unjustified_retarget == False`。
+- **`score_schedule(inp, out, weight_profile) -> float`**：独立外置纯函数，避免不同求解器各自算分导致 `objective_delta` 不可比，直接供 `RollingControllerStateMachine` 判定 `min_improve >= 2%`。
 
-### 4.6 `RollingController`（8 场景状态机、单飞锁与 P2/P3 边界）
+### 4.6 `RollingController`（Sans-I/O 纯状态机 + 薄运行时壳 + P3 消费）
 
-- **纯快照边界**：`RollingController` 将 P2 求解严格隔离在 `ScheduleInput -> ScheduleOutput` 纯函数内，不向求解器暴露任何实时回调；
-- **单飞锁（Single-Flight）**：持有 `in_flight: bool` 与 `pending_trigger: TriggerEvent | None`。求解期间收到更高优先级事件时不中断在途求解，仅置位 `pending_trigger`；在途求解返回后，若 `pending_trigger` 存在则丢弃旧候选结果并立即重切最新断面；
-- **8 场景生效裁决**：严格按 [04_LIFECYCLE_AND_CONTROL.md](./02_system_spec/04_LIFECYCLE_AND_CONTROL.md) §2 的 8 行决策表推进 `DRAFT → ACTIVE / REJECTED`，拒收续期采用 `max(valid_until_ms, as_of_ms + 300_000)` 且上限 `renew_count < 3`；
-- **P3 消费组件（`DispatchConsumer`）**：在机台/腔体空闲时按 `(tool_id, unit_id)` 取 `ACTIVE` 计划队首，过同一 `ConstraintRegistry` 现场硬复核，任一 `denied / unknown` 即行使现场否决权、记 9 类偏离原因码并累计上报 `ScheduleFeedback`。
+- **Sans-I/O 纯状态机与运行时分离（支撑 `BD-04`）**：
+  - `RollingControllerStateMachine`（纯值对象、零回调、可迁 Rust）：只处理纯状态转移 `on_trigger(state, event) -> (state, Action)`、`on_solve_complete(state, inp, candidate_out) -> (state, PlanDecision)`、`on_cut_failed(state, err) -> (state, PlanDecision)`，完整实现 [04_LIFECYCLE_AND_CONTROL.md](./02_system_spec/04_LIFECYCLE_AND_CONTROL.md) §2 的 8 场景裁决与不滚雪球续期 `max(valid_until_ms, as_of_ms + 300_000)`（上限 `renew_count < 3`）；
+  - `RollingRunner`（薄 Python 运行时壳）：持有单飞锁与异步/同步执行入口，按状态机输出的 `Action` 依次调用 `CutBuilder` 与 `Scheduler`（Python 启发式 / OR-Tools CP-SAT / PyTorch DRL），求解期间收到高优先级触发只转交状态机置位 `pending_trigger`，不中断在途求解。
+- **P3 消费组件（`DispatchConsumer`）**：
+  - 通过 `adapters/` 传入不可变 `LiveDispatchState` 值对象（含现场机台/腔体、端口与批次即时状态），保持 `control/` 零导入 `resilimes.smt.*`；
+  - 内部维护显式可变运行计数（`consumed_event_ids`、`deviations_since_plan`、`deviations_since_last_trigger`、`deviation_by_reason`）；
+  - 机台/腔体空闲时取 `ACTIVE` 计划对应 `(tool_id, unit_id)` 的未消费队首，过同一 `ConstraintRegistry` 现场硬复核；任一 `denied / unknown` 即按 [04_LIFECYCLE_AND_CONTROL.md](./02_system_spec/04_LIFECYCLE_AND_CONTROL.md) §4.1 立即行使现场否决权退回 P3 本地安全规则（不顺延扫后续队项），记 9 类偏离原因码并输出 `ScheduleFeedback`。
 
 ---
 
 ## 5. `resilimes/schema/` 同步升级到 `v2` 设计（`BD-02`）
 
-按裁定 `BD-02`，阶段 7 同步完成 `resilimes/schema/` 升级，同时保障现行 `v1` 回归测试 100% 通过：
+按裁定 `BD-02`，阶段 7 同步完成 `resilimes/schema/` 升级，同时**保证现有 `tests/test_data_schema.py`（断言 `len(INPUT_DATASETS) == 39`、`OUTPUT_DATASETS == ["schedule_events", "aux_resource_events"]` 与 `benchmark.py` 25 列导出）100% 零改动通过**：
 
 | 改造文件 | 变更内容 | 兼容策略 |
 |---|---|---|
-| `resilimes/schema/catalog.py` | 1) 新增 `DataType.LIST_ID`、`DataType.DURATION_MS`；<br>2) 25 张既有表零改动；<br>3) 16 张既有表按 [00_TABLE_INDEX.md](./02_system_spec/tables/00_TABLE_INDEX.md) 向上吸收新增 `v2` 列（含 `setup_times` 主键补 `tool_group_id`、`schedule_events` 保留全部 25 列并增 4 列）；<br>4) 新增注册 6 张 `v2` 持久化表（`locations`、`tool_nonprod_events`、`lot_plans`、`transfer_events`、`qtime_audit`、`unscheduled`），总计 **47 张注册数据集**。 | 为每张升级表标注 `v1_field_names` 投影元数据，`get_dataset(name, version=1|2)` 支持显式选择版本，默认行为不破坏现有 `tests/test_data_schema.py`。 |
-| `resilimes/schema/arrow.py` | 支持 `DataType.LIST_ID -> pa.list_(pa.string())` 与 `DataType.DURATION_MS -> pa.int64()`；`arrow_schema(ds, version=1|2)` 写入对应 `b"resilimes.schema_version"` 元数据。 | 保持 `pyarrow` 为可选 `data` extra，无 `pyarrow` 时优雅跳过。 |
-| `resilimes/schema/validate.py` | 支持按 `version=1|2` 校验精确列集、非空约束与主键唯一性（无空主键列）。 | 现有 `validate_table(table, name)` 默认签名不变。 |
-| `resilimes/scheduling/io/parquet_exporter.py` | 导出全套 `v2` 离线重放包；提供 `export_v1_projection=True` 开关，将 `schedule_events` 按精确 25 列投影并通过 `v1` `validate_table()`。 | 保障外部 `v1` 消费者平滑过渡。 |
+| `resilimes/schema/catalog.py` | 1) 新增 `DataType.LIST_ID`、`DataType.DURATION_MS`；<br>2) **保持现行 `v1` 注册表完全不变**：`DATASETS`（41 张 = 39 输入 + 2 输出）、`INPUT_DATASETS`、`OUTPUT_DATASETS` 与 `get_dataset(name)` 默认返回 `version=1`；<br>3) **新增显式版本化 `v2` 注册表** `DATASETS_V2` / `get_datasets(version=1|2)` / `get_dataset(name, version=1|2)`，每张升级表持有独立的 `(fields, primary_key, sort_by)` 定义（解决 `v2` 主键变更如 `tool_ports.port_id` / `setup_times.tool_group_id` / `qtime_zones.rule_id` 及 `tools` 非空收紧，绝不靠单一 `v1_field_names` 裁剪）：<br>&nbsp;&nbsp;• **26 张零改动 `v1` 表**（表 18/19/20/21、`aux_resource_events`、`lots`）；<br>&nbsp;&nbsp;• **14 张向上兼容扩展表**（含 `tools` 吸收 `tool_groups` 4 列、`schedule_events` 保留 25 列并增 4 列且 `aux_resource_ids` 升为 `DataType.LIST_ID`）；<br>&nbsp;&nbsp;• **1 张 `v1-only` 兼容表**：`tool_groups` 仅保留在 `v1` 注册表中供导入拼接，`v2` 中标记 `v1-only` 不再单独输出；<br>&nbsp;&nbsp;• **6 张新增 `v2` 持久化表**：`locations`、`tool_nonprod_events`、`lot_plans`、`transfer_events`、`qtime_audit`、`unscheduled`；<br>&nbsp;&nbsp;• 合计 `v2` 活跃数据集 **46 张**（加上 `tool_groups` `v1-only` 定义总计 47 项）。 | `v1` 消费者与既有 `tests/test_data_schema.py` 零破坏；`v2` 消费者显式传 `version=2`。 |
+| `resilimes/schema/arrow.py` | 支持 `DataType.LIST_ID -> pa.list_(pa.string())` 与 `DataType.DURATION_MS -> pa.int64()`；`arrow_schema(ds, version=1|2)` 按版本写入 `b"resilimes.schema_version"`（`b"1"` 或 `b"2"`），`v2` 下所有 `DataType.LIST_ID` 列统一按 `pa.list_(pa.string())` 构建（不再只特判 `aux_resource_ids`）。 | 保持 `pyarrow` 为可选 `data` extra，默认 `version=1`。 |
+| `resilimes/schema/validate.py` | `validate_table(table, name, *, version=1)` 支持按版本校验精确列集、非空约束与主键唯一性；`version=2` 额外校验 `("effective_from", "effective_until")` 区间（`inhibit_rules`），并明确 `schedule_events / tool_nonprod_events` 严格 `starts_at < ends_at`，而 `lot_plans` 允许 `SKIPPED` 零时长 `starts_at <= ends_at`。 | 默认 `version=1` 行为不变，保持既有零时长区间测试通过。 |
+| `resilimes/schema/io.py` | `_prepare`、`table_from_records`、`write_parquet`、`write_dataset`、`read_parquet`、`scan_parquet` 全部新增可选参数 `version: Literal[1, 2] = 1`；`_csv_column_types()` 补齐 `DataType.DURATION_MS -> pa.int64()`，并按 `f.type != DataType.LIST_ID` 通用跳过列表列 CSV 类型推断（替代硬编码 `f.name != "aux_resource_ids"`）。 | 消除新 `DataType` 触发 `KeyError`，`v1` 既有调用零改动。 |
+| `resilimes/scheduling/io/parquet_exporter.py` | 默认以 `version=2` 导出全套离线重放包；提供 `export_v1_projection=True` 开关，按 `get_dataset("schedule_events", version=1)` 精确 25 列投影并过 `validate_table(..., version=1)`。 | 保障外部 `v1` 消费者平滑过渡。 |
 
 ---
 
 ## 6. 路线 A：Rust / PyO3 迁移边界设计（`BD-04`）
 
-为实现“Python 先锁定语义与测试，后续低风险逐模块迁 Rust（`resilimes_sched_core`）”的目标，**`CutBuilder` + `ConstraintRegistry` + `HeuristicScheduler` + `RollingController`** 在阶段 3 即遵守以下 5 条数据结构纪律：
+为实现“Python 先锁定语义与测试，后续低风险逐模块迁 Rust（`resilimes_sched_core`）”的目标，**`CutBuilder` + `ConstraintRegistry` + `HeuristicScheduler` + `RollingControllerStateMachine`** 在阶段 3 即遵守以下 5 条数据结构纪律：
 
-1. **纯值对象，无 Python 回调**：上述 4 个模块的所有输入/输出类型均使用 `@dataclass(frozen=True, slots=True)` 与基础标量（`int`、`float`、`bool`、`str`、`tuple`、`frozenset`），不传递闭包、函数指针、ORM 对象或可变 `_Sim` 引用。
+1. **纯值对象，无可变容器与 Python 回调**：上述 4 个模块的所有输入/输出类型均使用 `@dataclass(frozen=True, slots=True)` 与不可变基础类型（`int`、`float`、`bool`、`str`、`tuple`）；**所有逻辑映射字段（含 `group_state_hash`、`remembered_tools`、`chain_in_wip`、`release_caps` 及原带元组键的 `previous_locked_lot_targets`）在 `types/` 内存与规范 JSON 线上统一表示为按键字典序排序的 `tuple[KVStruct, ...]`**（如 `tuple[LockedLotTarget, ...]`，彻底避免可变 `dict` 与非 JSON 元组键），不传递闭包、函数指针或可变 `_Sim` 引用。
 2. **统一 `int64` 毫秒与显式 `None`**：不依赖 Python `datetime` / 时区对象或浮点秒运算；缺失值显式用 `Optional[T]`，对应 Rust `Option<T>`。
 3. **字符串 ID 内部整数池化预留**：`MasterDataRegistry` 内部按确定性排序为 `tool_id / unit_id / lot_id / recipe_id / location_id` 预留 `int32` 紧凑索引映射，Python 参考版先用可读 `str` 便于调试，Rust 核可直接按紧凑数组索引跑 O(1) 热循环。
-4. **单边界序列化线缆**：Python 与未来 Rust 核之间只跨越两条清晰边界：
-   - 低频初始化：`MasterDataBundle` + `PlanningBaseline`（每次 MDM 变更或每天传一次）；
-   - 高频滚动：`RawFabSnapshot` → `CutBuilder` → `ScheduleInput` → `Scheduler` → `RollingController` → `ScheduleOutput`。
+4. **单边界与表级增量更新**：Python 与未来 Rust 核之间只跨越两条清晰边界：
+   - 低频初始化与表级增量更新：`MasterDataBundle` + `PlanningBaseline`（分钟级变更的 `inhibit_rules` / `maintenance_windows` 通过表级增量接口 `update_table(table_name, rows, table_version)` 传入，不整包重序列化静态主数据）；
+   - 高频滚动：`RawFabSnapshot` → `CutBuilder` → `ScheduleInput` → `Scheduler` → `RollingControllerStateMachine` → `ScheduleOutput`。
 5. **逐位回归验收机制**：任何模块迁入 Rust 后，使用 `io/replay.py` 录制的开发种子 `1–5` 离线重放包（覆盖 24h 全厂 5 分钟节拍），校验 Rust 输出与 Python 参考实现的 `input_hash`、`output.json` 及 `PlanMetrics` **逐位一致**，且耗时满足 `CutBuilder < 100 ms`、全厂启发式 `< 500 ms`。
 
 ---
@@ -315,6 +340,6 @@ sequenceDiagram
 
 ### 7.3 阶段 4–9 衔接清单
 
-- **阶段 4（详细设计 `04_DETAIL_DESIGN.md`）**：给出每个模块的精确类签名、方法入参/出参、内部索引数据结构、CP-SAT 精确变量/约束方程以及 `schema/v2` 47 张表的逐列代码迁移清单。
+- **阶段 4（详细设计 `04_DETAIL_DESIGN.md`）**：给出每个模块的精确类签名、内部索引数据结构、CP-SAT 精确变量/约束方程、`explain_adapter.py` 字段映射（`binding_constraints -> DecisionProvenance.binding`、`policy_checkpoint_hash -> policy_id`）以及 `schema/v2` 46 张活跃表（含 `tool_groups` `v1-only` 共 47 项）的逐列代码迁移清单。
 - **阶段 5（场景设计 `05_SCENARIOS.md`）**：设计覆盖 10 类约束、跨产品合批、`C13` 定时解挂、`C04` 停机改绑、`C16` 工艺间隔+换型、`C29` 光罩 `MOUNT`、8 场景状态机与 SMT2020 24h 影子滚动的标准验证场景集。
 - **阶段 6（场景测试设计 `06_TEST_DESIGN.md`）**：建立需求追溯矩阵（RTM 100% 覆盖 `REQ-*`）、单元测试、属性测试（JSON 往返、双射不变式、单向导入检查）与开发种子 `1–5` 统合测试方案。

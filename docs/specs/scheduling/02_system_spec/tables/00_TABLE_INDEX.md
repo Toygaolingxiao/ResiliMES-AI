@@ -75,8 +75,8 @@
 
 现行 `resilimes/schema/catalog.py` 为 `schema/v1`（41 张表，`validate_table()` 严格拒收缺列/多列），`resilimes/schema/arrow.py` 仅支持标量类型与特例 `aux_resource_ids`。本规格以 `v2` 为目标真值，后续在独立 `feat(schema)` PR 中一次性升级 `catalog.py` 与 `arrow.py`：
 
-1. **零改动的 `catalog.py` v1 表（25 张）**：表 18（5 张）、表 19（7 张）、表 20（8 张）、表 21（4 张）与 `aux_resource_events`（1 张），与现行 `catalog.py` 完全一致，当前直接通过 `validate_table()`。
-2. **向上兼容扩展的 `catalog.py` v1 表（16 张，完整吸收全部 `v1` 列，仅做增补）**：
+1. **零改动的 `catalog.py` v1 表（26 张）**：表 18（5 张）、表 19（7 张）、表 20（8 张）、表 21（4 张）、`aux_resource_events`（1 张）与 `lots`（1 张，保持 20 列不变，在 [12_lot_state_cut.md](./12_lot_state_cut.md) 映射到运行态 `lot_states`），与现行 `catalog.py` 完全一致，当前直接通过 `validate_table()`。
+2. **向上兼容扩展的 `catalog.py` v1 表（14 张，完整吸收全部 `v1` 列，仅做增补）**：
    - `tools`（吸收 `tool_groups` 的 4 列，并新增 `tool_name / building_id / unit_ids / load_port_count / internal_carrier_buffer_capacity / port_aggregation_rule / is_batch_tool / batch_min_lots / batch_max_wait_ms / hot_batch_wait_ms / is_bottleneck_candidate / mdm_version / updated_at`；保留 `v1` 导入适配器按 `(snapshot_id, tool_id)` 自动拼接 `tools + tool_groups`）；
    - `tool_ports`（保留 `v1` `port_mode_id / mode_priority / is_enabled`，升级主键含 `port_id`，新增 `port_direction / port_mode / allowed_carrier_types / allowed_sub_lot_types / location_id / mdm_version`）；
    - `tool_recipe_capability` / `process_gas_capability`（升级主键纳入非空 `unit_id`，并新增资格/切气扩展列）；
@@ -86,7 +86,7 @@
    - `qtime_zones`（保留 `v1` `product_id / process_id`，新增 `rule_id / route_id / origin/target_step_id / limit_ms / anchor_mode / kind / parent_rule_id / chain_id / chain_index / hard`）；
    - `maintenance_windows`（保留 `v1` 全部列，新增 `instance_id / unit_id / kind / semantics_flag / is_movable / pm_description`）；
    - `transfer_routes` / `aux_resources`（保留 `v1` 全部列含 `resource_type / is_active`，新增 `transfer_duration_ms / home_location_id / mount_ms`）；
-   - `lots`（保留 `v1` 全部 20 列，在 [12_lot_state_cut.md](./12_lot_state_cut.md) 明确映射到运行态 `lot_states`）；
-   - `schedule_events`（保留 `v1` 全部 25 列零删减，新增 `v2` 4 列 `unit_id / load_id / pass_count / processing_duration_ms`；在 `feat(schema)` 落地前，v1 导出模式按精确 25 列投影并通过 `validate_table(table, "schedule_events")`）。
-3. **新增注册的 `schema/v2` 持久化表（6 张）**：`locations`、`tool_nonprod_events`、`lot_plans`、`transfer_events`、`qtime_audit`、`unscheduled`。
-4. **`arrow.py` 类型扩展需求**：新增 `LIST_ID`（`pa.list_(pa.dictionary(int32, utf8))` 或 `pa.list_(pa.string())`）、`DURATION_MS`（`pa.int64()`），复杂嵌套结构（`running_loads / unit_history / port_states`）在 Parquet 归档时可采用 Arrow `struct/map` 或 JSON 字符串列。
+   - `schedule_events`（保留 `v1` 全部 25 列零删减，`aux_resource_ids` 在 `v2` 升为 `DataType.LIST_ID`，新增 `v2` 4 列 `unit_id / load_id / pass_count / processing_duration_ms`；在 `feat(schema)` 落地前，v1 导出模式按精确 25 列投影并通过 `validate_table(table, "schedule_events")`）。
+3. **并入 `tools` 的 `v1` 兼容表（1 张）**：`tool_groups` 的 4 列在 `v2` 中已吸收进 `tools`，在 `catalog.py` `v1` 注册表中原样保留供既有回归测试与 `v1` 导入兼容，在 `v2` 中标记为 `v1-only`（不单独输出）。
+4. **新增注册的 `schema/v2` 持久化表（6 张）**：`locations`、`tool_nonprod_events`、`lot_plans`、`transfer_events`、`qtime_audit`、`unscheduled`。综上：`v1` 注册表维持 41 张，`v2` 活跃数据集为 **46 张**（26 不变 + 14 扩展 + 6 新增，加上 `tool_groups` `v1-only` 兼容定义合计 47 项）。
+5. **`arrow.py` 类型扩展需求**：新增 `LIST_ID`（`pa.list_(pa.string())`）、`DURATION_MS`（`pa.int64()`），复杂嵌套结构（`running_loads / unit_history / port_states`）在 Parquet 归档时可采用 Arrow `struct/map` 或 JSON 字符串列。

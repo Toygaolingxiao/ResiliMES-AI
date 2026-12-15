@@ -384,7 +384,7 @@ def test_phase3_basic_design_locks_core_decisions() -> None:
     assert bd_path.exists(), "03_BASIC_DESIGN.md must exist for Phase 3"
     bd = bd_path.read_text(encoding="utf-8")
     for token in (
-        "SCHED-BD-v1.0",
+        "SCHED-BD-v1.1",
         "BD-01",
         "BD-02",
         "BD-03",
@@ -397,9 +397,23 @@ def test_phase3_basic_design_locks_core_decisions() -> None:
         "HeuristicScheduler",
         "HybridCpSatScheduler",
         "DrlMaskedScheduler",
-        "RollingController",
+        "RollingControllerStateMachine",
+        "RollingRunner",
+        "LiveDispatchState",
         "OutputValidator",
         "score_schedule",
+        "DATASETS_V2",
+        "resilimes/schema/io.py",
+        "46 张",
+        "LockedLotTarget",
+        "HardQtime.admit",
         "resilimes_sched_core",
     ):
         assert token in bd, f"03_BASIC_DESIGN.md missing required token: {token}"
+
+    t_idx = (SPEC_DIR / "02_system_spec" / "tables" / "00_TABLE_INDEX.md").read_text(
+        encoding="utf-8"
+    )
+    assert "26 张" in t_idx
+    assert "14 张" in t_idx
+    assert "46 张" in t_idx
