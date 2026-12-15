@@ -33,9 +33,19 @@ jobs:
           if [ -z "$base" ] || ! git cat-file -e "$base" 2>/dev/null; then
             echo "docs_only=false" >> "$GITHUB_OUTPUT"; exit 0
           fi
-          files=$(git diff --name-only "$base" HEAD)
+          # --no-renames: a rename shows only its destination path, so
+          # code.py -> notes.md would otherwise read as docs-only and
+          # skip every heavy job. Decomposed into delete+add, the old
+          # non-markdown path disqualifies the change.
+          files=$(git diff --no-renames --name-only "$base" HEAD)
           echo "$files"
-          if [ -n "$files" ] && ! echo "$files" | grep -qvE '\.md$'; then
+          # Not every .md is documentation: agent instruction files
+          # (.agents/, .cursor/), generated study artifacts, README.md
+          # (the pyproject readme / build input, carrying KPI claims)
+          # and docs/HARD_QTIME.md (pinned KPI claims) must run the
+          # full suite, not the docs fast path.
+          if [ -n "$files" ] && ! echo "$files" | grep -qvE '\.md$' \
+            && ! echo "$files" | grep -qE '^(\.agents/|\.cursor/|study_|README\.md$|docs/HARD_QTIME\.md$)'; then
             echo "docs_only=true" >> "$GITHUB_OUTPUT"
           else
             echo "docs_only=false" >> "$GITHUB_OUTPUT"
