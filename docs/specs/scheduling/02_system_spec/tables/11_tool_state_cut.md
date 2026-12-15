@@ -32,7 +32,8 @@
 |---|---|---|---|
 | `load_id` | `str` | 否 | 正在执行的 Load / Control Job ID |
 | `unit_id` | `str \| None` | 是 | 正在加工的腔体/Tube ID（单腔机为 `"MAIN"`） |
-| `lot_ids` | `tuple[str, ...]` | 否 | 正在加工的批次 ID 列表（合批 `>= 2`） |
+| `lot_members` | `tuple[LoadLotMember, ...]` | 否 | 正在加工的批次成员列表（每项 `{lot_id, step_id, sequence, pass_count}`，合批 `>= 2`），原生支持同 recipe 跨产品/跨工序在制合批 |
+| `lot_ids` | `tuple[str, ...]` | 否 | 与 `[m.lot_id for m in lot_members]` 严格同序一致的批次 ID 列表 |
 | `logical_recipe_id` | `str` | 否 | 正在执行的逻辑 Recipe |
 | `started_at_ms` | `int` | 否 | 实际开工时刻（`<= as_of_ms`） |
 | `free_at_ms` | `int` | 否 | 预计完工释放时刻（`>= as_of_ms`；原预计早于 `as_of_ms` 时裁定为 `as_of_ms + overrun_grace_ms`（默认 `60_000 ms`）并记 `WARN_CUT_IN_PROCESS_OVERDUE`；若已连续逾期超过 `max_overdue_ms`（默认 `1_800_000 ms`）额外记 `WARN_CUT_IN_PROCESS_STALLED` 提示人工核查） |

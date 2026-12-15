@@ -42,7 +42,7 @@
 | `location_id` | 当前精确位置编码 | `id` | `str` | FK → `locations` | 否 | 非空字符串 | Stocker/Port 编码，查 `transfer_routes` 的 `source_location_id` | `"LOC-F1-B02"` |
 | `hold_status` | 挂起状态码 | `id` | `str \| None` | — | 是 | `lifecycle == "HELD"` 必填 | 如 `"ENG_HOLD" \| "QTIME_HOLD" \| "REWORK_HOLD" \| "MANUAL_HOLD"` | `null` |
 | `hold_reason` | 挂起原因说明 | `utf8` | `str \| None` | — | 是 | 可空 | 供 P5 解释展示 | `null` |
-| `hold_release_at_ms` | 预计解挂时刻 | `int64` | `int \| None` | — | 是 | `>= as_of_ms` 或 `null` | 有明确解挂时间时可供后续预测参考（对应 `C13`） | `null` |
+| `hold_release_at_ms` | 预计解挂时刻 | `int64` | `int \| None` | — | 是 | `>= as_of_ms` 或 `null` | `v1` 启用 `C13` 定时解挂：`lifecycle == "HELD"` 且 `hold_release_at_ms < as_of_ms + horizon_ms` 时保留为可排对象，设 `earliest_ready_at_ms = max(as_of_ms, hold_release_at_ms)`；为 `null` 或 `>= as_of_ms + horizon_ms` 时按 `EXCL_CUT_HELD` 移出可排集合 | `null` |
 | `is_in_rework` | 是否处于返工态（正交属性） | `bool` | `bool` | — | 否 | `true / false` | 标记该批次当前处于返工路线或故障中断重做中（可与任意物理 `lifecycle` 组合） | `false` |
 | `rework_count` | 已返工次数 | `int32` | `int` | — | 否 | `0 <= rework_count <= rework_limit` | 防止无限返工循环 | `0` |
 | `rework_limit` | 允许返工上限 | `int32` | `int` | — | 否 | `>= 0` | 路线/产品允许的最大返工次数 | `2` |

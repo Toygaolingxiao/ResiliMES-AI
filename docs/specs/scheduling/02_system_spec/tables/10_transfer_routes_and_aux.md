@@ -46,4 +46,4 @@
 | `mdm_version` | 主数据版本号 | `id` | `str` | — | 否 | `v2` | 非空字符串 | 主数据版本溯源 | `"mdm-20261214-01"` |
 | `source_row_hash` | 来源行哈希 | `utf8` | `str \| None` | — | 是 | `v1` | 可空 | 导入审计哈希 | `"sha256:..."` |
 
-**校验规则（对应 `C29`）**：① 资源必须 `is_active == true`；② 同一 `aux_resource_id` 在任意时刻只能被 1 台机台占用；③ 跨机使用时须满足 `next.starts_at_ms >= prev.ends_at_ms + mount_ms`；④ 任一时刻单台机台同时挂载的资源数不得超过 `tools.aux_inventory_capacity`。
+**校验规则（对应 `C29`）**：① 资源必须 `is_active == true`；② 同一 `aux_resource_id` 在任意时刻（含跨机换装 `MOUNT` 区间 `[next.starts_at_ms - mount_ms, next.starts_at_ms)` 与加工 `IN_USE` 区间）只能被 1 台机台占用；③ 跨机使用时须满足 `next.starts_at_ms >= prev.ends_at_ms + mount_ms`；④ `MOUNT` 区间计入目标机台 `tools.aux_inventory_capacity`（占 1 个挂载槽位），并允许与机台 `SETUP` 并行重叠，不额外产生机台阻塞块（若 `mount_ms > setup_ms`，生产事件须待 `MOUNT` 完成后开工）；⑤ 任一时刻单台机台同时挂载（`MOUNT` + `IN_USE`）的资源总数不得超过 `tools.aux_inventory_capacity`。
