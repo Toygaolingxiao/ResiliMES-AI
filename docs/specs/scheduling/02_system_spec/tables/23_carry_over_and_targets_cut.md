@@ -27,8 +27,8 @@
 |---|---|---|---|---|
 | `load_id` | 原冻结 Load ID | `str` | 否 | 沿用上一版 `load_id` |
 | `tool_id` / `unit_id` | 锁定机台 / 腔体 | `str` / `str \| None` | 否/是 | 本轮排程器须保持归属不变 |
-| `lot_ids` | 锁定批次列表 | `tuple[str, ...]` | 否 | 单片长度 1，合批 `>= 2` |
-| `step_id` / `pass_count` | 锁定工序 ID / 重入次序 | `str` / `int32` | 否 | 对应 `route_steps.step_id` 与 `pass_count >= 1` |
+| `lot_members` | 锁定批次成员列表 | `tuple[LoadLotMember, ...]` | 否 | 每项含 `{lot_id, step_id, sequence, pass_count}`（`pass_count >= 1`），单片长度 1，合批 `>= 2`，原生支持同 recipe 跨产品/跨工序冻结合批 |
+| `lot_ids` | 锁定批次 ID 列表 | `tuple[str, ...]` | 否 | 与 `[m.lot_id for m in lot_members]` 严格同序一致 |
 | `logical_recipe_id` | 锁定逻辑 Recipe | `str` | 否 | 用于核对资格与换型 |
 | `prev_starts_at_ms` | 上一版计划开工时刻 | `int64` | 否 | 供冻结区顺序保持与延迟追踪 |
 

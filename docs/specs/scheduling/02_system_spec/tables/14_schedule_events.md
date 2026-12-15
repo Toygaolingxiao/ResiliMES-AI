@@ -64,10 +64,10 @@
 | `tool_id` / `unit_id` | 机台 / 腔体 ID | `id` | 否/是 | 占用机台与可选子单元（整机停机填 `null`） | `"LITHO-02"` / `"MAIN"` |
 | `starts_at` / `ends_at` | 起止时间 | `timestamp[us, UTC]` | 否 | 半开区间 `[starts_at, ends_at)`，`starts_at < ends_at` | `00:35Z` / `00:45Z` |
 | `duration_ms` | 占用时长（毫秒） | `int64` | 否 | `> 0`，等于 `ends_at_ms - starts_at_ms` | `600000` |
-| `linked_load_id` | 关联作业 ID | `id` | 是 | `SETUP` 必填，指向紧随其后的生产 `load_id` | `"LD-0042"` |
+| `linked_load_id` | 关联作业 ID | `id` | 是 | `SETUP` 必填（指向紧随其后的生产 `load_id`）；`reason_code == "process_interval"` 的 `BLOCKED` 必填（指向紧接其前的前序生产 `load_id`） | `"LD-0042"` |
 | `from_logical_recipe_id` / `to_logical_recipe_id` | 前后 Recipe | `id` | 是 | `SETUP` 专用，供换型审计 | `"LRCP-B14"` / `"LRCP-A28"` |
-| `source_instance_id` | 来源实例 ID | `id` | 是 | `PM` 填保养 `instance_id`；`DOWN/BLOCKED` 填故障/报警 ID | `"PM-LITHO02-20261214-01"` |
-| `reason_code` | 原因码 | `id` | 否 | 如 `"recipe_setup" / "pm_calendar" / "udt_repair" / "eng_block"` | `"recipe_setup"` |
+| `source_instance_id` | 来源实例 ID | `id` | 是 | `PM` 填保养 `instance_id`；`DOWN/BLOCKED` 填故障/报警 ID（`process_interval` 填 `null`） | `"PM-LITHO02-20261214-01"` |
+| `reason_code` | 原因码 | `id` | 否 | 如 `"recipe_setup" / "process_interval" / "pm_calendar" / "udt_repair" / "eng_block"` | `"recipe_setup"` |
 | `source_row_hash` | 审计哈希 | `utf8` | 是 | PROVENANCE 列 | `"sha256:..."` |
 
 ---
@@ -76,6 +76,7 @@
 
 - **主键（PK）**：`(snapshot_id, aux_resource_id, tool_id, starts_at, event_code)`
 - **字段**：`snapshot_id`、`aux_resource_id`、`tool_id`、`event_code`（值域 `"MOUNT" | "IN_USE"`）、`starts_at`、`ends_at`、`source_row_hash`。
+- **`MOUNT` 语义**：跨机台换装时生成 `event_code = "MOUNT"`，区间为 `[next.starts_at - mount_ms, next.starts_at)`；该区间同时占用目标机台 1 个 `tools.aux_inventory_capacity` 槽位，可与机台 `SETUP` 并行重叠，不额外生成 `tool_nonprod_events` 阻塞块。
 
 ---
 
@@ -85,5 +86,6 @@
    - 同一具体 `(tool_id, unit_id)` 任意时刻同时重叠的占用数 **`<= 1`**；
    - 同一整机 `tool_id` 任意时刻同时重叠的生产/换型 Load 数 **`<= tools.max_parallel_count`**；
    - 生产与换型事件不得与覆盖该机台/腔体的 `PM / DOWN / BLOCKED`（按 `semantics_flag`）冲突。
-2. **换型紧邻**：任意 `SETUP` 必须紧接其 `linked_load_id` 对应的生产事件之前（`setup.ends_at_ms == prod.starts_at_ms`）。
-3. **双视图一致**：`schedule_events` 全部行按 `(lot_id, step_id, pass_count)` 必须与分表 15 `lot_plans` 的生产段逐项一一匹配。
+2. **工艺间隔与换型紧邻（对应 `C16`）**：同一 `(tool_id, unit_id)` 上前序 `interval_time_ms > 0` 时，`BLOCKED(reason_code="process_interval")` 紧接其 `linked_load_id` 完工之后（`interval.starts_at_ms == prev.ends_at_ms`）；任意 `SETUP` 紧接其 `linked_load_id` 对应生产事件之前（`setup.ends_at_ms == next.starts_at_ms`），且 `interval.ends_at_ms <= setup.starts_at_ms`（无换型时 `<= next.starts_at_ms`）。
+3. **双视图一致**：`schedule_events` 全部行按 `(lot_id, step_id, pass_count)` 必须与分表 15 `lot_plans` 的生产段逐项一一匹配（支持跨工序合批与返工重入）。
+4. **辅助资源互斥与挂载容量**：合并 `aux_resource_events` 的 `MOUNT` 与 `IN_USE` 区间，同一 `aux_resource_id` 全厂无重叠，且任意时刻单台 `tool_id` 同时重叠记录数 `<= tools.aux_inventory_capacity`。

@@ -70,5 +70,5 @@
 | 多解法与硬约束底线 | `REQ-F-13~15` | 第 5 册 [05_SOLVER_AND_EVAL_IF.md](./05_SOLVER_AND_EVAL_IF.md) |
 | 重排触发与 P2/P3 分工 | `REQ-F-16~18` | 第 4 册 [04_LIFECYCLE_AND_CONTROL.md](./04_LIFECYCLE_AND_CONTROL.md) |
 | 10 类物理约束与公共规则 | `REQ-C-01~10` | 第 3 册 [03_CONSTRAINTS_AND_FEASIBILITY.md](./03_CONSTRAINTS_AND_FEASIBILITY.md) |
-| 异常与降级 | `REQ-E-01~05` | 第 1 册 §4、第 4 册 §2、第 5 册 §3 |
-| 非功能要件 | `REQ-NF-01~07` | 总纲 §2–3、第 1 册 §2 与 §5、第 5 册 §3 与 §5 |
+| 异常与降级 | `REQ-E-01~05` | 第 1 册 §4、第 4 册 §2、第 5 册 §4 |
+| 非功能要件 | `REQ-NF-01~07` | 总纲 §2–3、第 1 册 §2 与 §5、第 5 册 §4 与 §6 |

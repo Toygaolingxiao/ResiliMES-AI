@@ -5,7 +5,7 @@
 - **表名**：`setup_times`（以 `v2` 为主并完整吸收 `catalog.py` v1 全部列与枚举，统一常规换型、光刻专项换型、气体切换与 SMT2020 `setup.txt`）
 - **类别**：高基数静态主数据（独立 Parquet 文件 + 内存只读缓存）
 - **刷新频率**：按天或换型标准调整时刷新
-- **主键（PK）**：`(snapshot_id, tool_id, from_logical_recipe_id, to_logical_recipe_id, scope)`（**全部主键列严格非空**：按机群通用时 `tool_id` 填 `"*"` 且须与 `tool_group_id` 配合唯一；任意前序/未知初始态时 `from_logical_recipe_id` 填 `"*"`，杜绝可空列进主键）
+- **主键（PK）**：`(snapshot_id, tool_id, tool_group_id, from_logical_recipe_id, to_logical_recipe_id, scope)`（**全部主键列严格非空**：按机群通用时 `tool_id` 填 `"*"`，由 `tool_group_id` 保障不同机群唯一不冲突；导入 `v1` 仅有 `tool_id` 的表时按 `tools.tool_group_id` 回填；任意前序/未知初始态时 `from_logical_recipe_id` 填 `"*"`，杜绝可空列进主键）
 - **排序键（Sort By）**：`tool_id, from_logical_recipe_id, to_logical_recipe_id`
 
 ---

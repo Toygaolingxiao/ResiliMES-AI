@@ -20,7 +20,7 @@
 | **`SETUP`** | 换型 / 换线 | 机台 | 是 | 独立起止时间块 `[starts_at_ms, ends_at_ms)`，直接供甘特展示与换型占比统计 |
 | **`PM`** | 计划保养 | 机台 | 是（非生产） | 将 PM 作为排程事件块写入甘特（有明确 `starts_at_ms` 与 `ends_at_ms`） |
 | **`DOWN`** | 故障停机（UDT） | 机台 | 是（非生产） | 非计划停机/维修区间块 |
-| **`BLOCKED`** | 工程 / 报警 / 非排定阻塞 | 机台 | 是（非生产） | `ENG`、`NST` 或在线报警阻断区间块 |
+| **`BLOCKED`** | 工程 / 报警 / 非排定 / 工艺间隔阻塞 | 机台 | 是（非生产） | `ENG`、`NST`、在线报警阻断区间块，以及前序加工后非零 `interval_time_ms` 对应的工艺间隔块（`reason_code = "process_interval"`） |
 | **`SKIPPED`** | 抽检跳过工序 | 批次（可选甘特） | 否 | 零时长事件，用于完整呈现路线轨迹 |
 | **`TRANSFER`** | 在途 / 计划搬送 | **仅批次流向视图** | 否 | 记录 `from_location_id → to_location_id` 与 `[starts_at_ms, ends_at_ms)`，供批次甘特显示“搬送中”与路径搬送容量校验 |
 
@@ -51,15 +51,15 @@
 | `event_kind` | `enum` | 是 | `"IN_PROCESS" \| "FROZEN" \| "PLANNED" \| "SETUP" \| "PM" \| "DOWN" \| "BLOCKED"` |
 | `tool_id` / `tool_group_id` / `unit_id` | `str` / `str` / `str\|null` | 是/是/否 | 机台、机群及独立腔体/tube ID（单腔机可填 `"MAIN"`） |
 | `load_id` | `str \| null` | 否 | 生产与换型事件必填（合批时同时作为 `batch_id`）；`PM/DOWN/BLOCKED` 为 `null` |
-| `lot_ids` | `list[str]` | 是 | 生产事件非空（单片长度 1，合批 `>= 2`）；`SETUP/PM/DOWN/BLOCKED` 为空列表 |
+| `lot_members` | `list[LoadLotMember]` | 是 | 生产事件非空（单片长度 1，合批 `>= 2`），每项含 `{lot_id, step_id, sequence, pass_count}`（`pass_count >= 1`），原生支持同 recipe 跨产品/跨工序炉管合批与返工重入；`SETUP/PM/DOWN/BLOCKED` 为空列表 |
+| `lot_ids` | `list[str]` | 是 | 与 `[m.lot_id for m in lot_members]` 严格同序一致的便捷索引列表（生产事件非空，`SETUP/PM/DOWN/BLOCKED` 为空列表） |
 | `sub_lot_type` | `str \| null` | 否 | 区分量产片与调机片（`"DM"`）等 |
-| `step_id` / `sequence` / `pass_count` | `str\|null` / `int\|null` / `int\|null` | 否 | 生产事件必填；`pass_count >= 1` 区分返工重入同一步 |
 | `logical_recipe_id` / `machine_recipe_id` | `str\|null` | 否 | 生产事件必填；`SETUP` 记录目标 recipe |
 | `starts_at_ms` / `ends_at_ms` | `int64` | 是 | 半开区间 `[starts_at_ms, ends_at_ms)`，`starts_at_ms < ends_at_ms` |
 | `aux_resource_ids` | `list[str]` | 是 | 占用的物理辅助资源 ID（光罩等） |
 | `batch_note` | `enum \| null` | 否 | `null \| "full_batch" \| "max_wait_ship" \| "min_not_met"` |
 | `insert_kind` | `enum \| null` | 否 | `null \| "hot_insert" \| "qtime_insert"` |
-| `reason_code` | `str` | 是 | 如 `"in_process_lock"` / `"frozen_carry"` / `"pm_calendar"` / `"udt_repair"` / `"qtime_urgent"` / `"heuristic_rank"` / `"solver_opt"` / `"drl_policy"` |
+| `reason_code` | `str` | 是 | 如 `"in_process_lock"` / `"frozen_carry"` / `"process_interval"` / `"pm_calendar"` / `"udt_repair"` / `"qtime_urgent"` / `"heuristic_rank"` / `"solver_opt"` / `"drl_policy"` / `"c04_repin"` |
 
 ---
 
@@ -83,10 +83,10 @@
 | `is_unjustified_retarget` | `bool` | 是 | 上一版为 `LOCKED`、本轮改派目标机台且**不在** `carry_over.unfrozen_events` 合法解冻名单中时为 `true`（合法生效计划必为 `false`） |
 
 ### 双视图一致性强制规则（`validate_output` 必检）
-1. **生产实例双射**：`tool_schedules` 中所有 `event_kind ∈ {"IN_PROCESS", "FROZEN", "PLANNED"}` 展开的 `(lot_id, step_id, pass_count)` 集合，与 `lot_plans` 中同类事件的 `(lot_id, step_id, pass_count)` 集合必须完全相等且无重复（天然支持 24h–72h 内返工重入同一步）。
+1. **生产实例双射**：`tool_schedules` 中所有 `event_kind ∈ {"IN_PROCESS", "FROZEN", "PLANNED"}` 展开 `event.lot_members` 得到的 `(m.lot_id, m.step_id, m.pass_count)` 集合，与 `lot_plans` 中同类事件的 `(lot_id, step_id, pass_count)` 集合必须完全相等且无重复（天然支持跨产品/跨工序合批与 24h–72h 内返工重入同一步）。
 2. **字段相等**：任意匹配项的 `load_id`、`tool_id == target_tool_id`、`unit_id == target_unit_id`、`event_kind`、`starts_at_ms`、`ends_at_ms` 必须完全相等。
 3. **搬送衔接**：相邻生产段之间若 `from_location_id != to_location_id`，必须存在对应 `TRANSFER` 段且满足 `prev.ends_at_ms <= transfer.starts_at_ms` 与 `transfer.ends_at_ms <= next.starts_at_ms`。
-4. **互斥性**：`unscheduled` 中任意 `(lot_id, step_id, pass_count)` 或断面 `HELD` 批次不得出现在 `FROZEN / PLANNED` 事件中。
+4. **互斥性与定时解挂**：`unscheduled` 中任意 `(lot_id, step_id, pass_count)` 以及无限期或视界外解挂的断面 `HELD` 批次不得出现在 `FROZEN / PLANNED` 事件中；带视界内 `hold_release_at_ms` 的 `HELD` 批次若排入，其首个生产事件必须满足 `starts_at_ms >= hold_release_at_ms`。
 
 ---
 
@@ -104,8 +104,8 @@
 | `schedule_events` 列名（仅生产事件） | 来源字段（`ScheduleOutput`） | 转换规则 | 所属版本 |
 |---|---|---|---|
 | `event_id` | `f"{event.event_id}:{lot_id}"` | 全局唯一，non-nullable | `v1` |
-| `lot_id` / `product_id` / `route_id` / `wafer_count` | 生产事件按 `lot_ids` 展开关联 `LotStateCut` | 严格 non-nullable，`wafer_count >= 1` | `v1` |
-| `step_id` / `sub_step_id` / `sequence_index` | `ToolScheduleEvent.step_id` / `null` / `sequence` | `step_id` non-nullable | `v1` |
+| `lot_id` / `product_id` / `route_id` / `wafer_count` | 生产事件按 `lot_members` 展开关联 `LotStateCut` | 严格 non-nullable，`wafer_count >= 1` | `v1` |
+| `step_id` / `sub_step_id` / `sequence_index` | `member.step_id` / `null` / `member.sequence` | `step_id` non-nullable（跨工序合批每行保留各自工序） | `v1` |
 | `tool_id` / `logical_recipe_id` / `machine_recipe_id` | `ToolScheduleEvent` | `tool_id` non-nullable | `v1` |
 | `batch_id` / `cast_id` | 合批填 `load_id`（单片填 `null`）；`LotStateCut.carrier_id` | 关联物理 FOUP | `v1` |
 | `starts_at` / `ends_at` | `epoch_utc + starts_at_ms * 1000` | 转为 `timestamp[us, UTC]` | `v1` |
@@ -114,4 +114,4 @@
 | `lot_location_id` / `lot_location_group_id` | `LotStateCut.location_id` / `LotStateCut.area_id` | 直接映射 | `v1` |
 | `tool_location_id` / `tool_location_group_id` | `ToolMaster.location_id` / `ToolMaster.area_id` | 直接映射 | `v1` |
 | `aux_resource_ids` / `sub_lot_type` / `snapshot_id` / `source_row_hash` | `ToolScheduleEvent` / `PlanMeta` | 直接映射 | `v1` |
-| `unit_id` / `load_id` / `pass_count` / `processing_duration_ms` | `ToolScheduleEvent` | 支撑多腔并发校验、换型关联与毫秒精度 | `v2 扩展` |
+| `unit_id` / `load_id` / `pass_count` / `processing_duration_ms` | `ToolScheduleEvent` / `member.pass_count` | 支撑多腔并发校验、换型关联、跨步合批与毫秒精度 | `v2 扩展` |

@@ -267,3 +267,113 @@ def test_all_23_table_specs_cover_41_datasets_and_absorb_v1_columns() -> None:
     assert "unjustified_retarget_count" in t22
     for src in SOURCES:
         assert f'"{src}"' in t22
+
+
+def test_cross_book_section_references_resolve() -> None:
+    ss_dir = SPEC_DIR / "02_system_spec"
+    book_files = {
+        "1": ss_dir / "01_CUT_AND_INPUT.md",
+        "2": ss_dir / "02_OUTPUT_AND_DUAL_VIEW.md",
+        "3": ss_dir / "03_CONSTRAINTS_AND_FEASIBILITY.md",
+        "4": ss_dir / "04_LIFECYCLE_AND_CONTROL.md",
+        "5": ss_dir / "05_SOLVER_AND_EVAL_IF.md",
+    }
+    book_sections: dict[str, set[str]] = {}
+    for book_num, path in book_files.items():
+        secs: set[str] = set()
+        for line in path.read_text(encoding="utf-8").splitlines():
+            match = re.match(r"^#{2,3}\s+(\d+(?:\.\d+)?)\b", line)
+            if match:
+                secs.add(match.group(1))
+        book_sections[book_num] = secs
+
+    broken_refs: list[str] = []
+    ref_rx = re.compile(r"第\s*([1-5])\s*册\s*§(\d+(?:\.\d+)?)(?:\s*与\s*§(\d+(?:\.\d+)?))?")
+    for path in _spec_files():
+        rel = path.relative_to(ROOT).as_posix()
+        for lineno, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+            for match in ref_rx.finditer(line):
+                book_num = match.group(1)
+                for sec in (match.group(2), match.group(3)):
+                    if sec and sec not in book_sections[book_num]:
+                        broken_refs.append(f"{rel}:{lineno} -> 第 {book_num} 册 §{sec}")
+    assert not broken_refs, f"Broken cross-book section references: {broken_refs}"
+
+
+def test_table_header_pks_match_column_tables() -> None:
+    tables_dir = SPEC_DIR / "02_system_spec" / "tables"
+    mismatches: list[str] = []
+    pk_hdr_rx = re.compile(r"^- \*\*主键\uff08PK\uff09\*\*\uff1a`?\(([^)`]+)\)`?")
+    for path in sorted(tables_dir.glob("[0-9][0-9]_*.md")):
+        if path.name == "00_TABLE_INDEX.md":
+            continue
+        lines = path.read_text(encoding="utf-8").splitlines()
+        # Check single-table specs (where header PK precedes ## 1. table).
+        hdr_matches = [
+            (i, pk_hdr_rx.match(line)) for i, line in enumerate(lines) if pk_hdr_rx.match(line)
+        ]
+        if len(hdr_matches) != 1:
+            continue
+        hdr_idx, match = hdr_matches[0]
+        assert match is not None
+        header_pks = {col.strip().strip("`") for col in match.group(1).split(",")}
+        # Find the first column table after hdr_idx.
+        table_pks: set[str] = set()
+        in_table = False
+        pk_col_idx: int | None = None
+        for line in lines[hdr_idx + 1 :]:
+            if line.startswith("## ") and in_table:
+                break
+            if line.startswith("| 物理列名 |"):
+                headers = [c.strip() for c in line.strip("|").split("|")]
+                pk_col_idx = next((idx for idx, h in enumerate(headers) if "PK" in h), None)
+                in_table = True
+                continue
+            if in_table and line.startswith("| `") and pk_col_idx is not None:
+                cells = [c.strip() for c in line.strip("|").split("|")]
+                if pk_col_idx < len(cells) and re.search(r"\bPK\b", cells[pk_col_idx]):
+                    col_match = re.search(r"`([a-z0-9_]+)`", cells[0])
+                    if col_match:
+                        table_pks.add(col_match.group(1))
+        if table_pks and header_pks != table_pks:
+            mismatches.append(
+                f"{path.name}: header={sorted(header_pks)} vs table={sorted(table_pks)}"
+            )
+    assert not mismatches, f"Header PK vs column-table PK mismatches: {mismatches}"
+
+
+def test_phase2_second_pass_hardening_invariants() -> None:
+    ss01 = (SPEC_DIR / "02_system_spec" / "01_CUT_AND_INPUT.md").read_text(encoding="utf-8")
+    ss02 = (SPEC_DIR / "02_system_spec" / "02_OUTPUT_AND_DUAL_VIEW.md").read_text(encoding="utf-8")
+    ss03 = (SPEC_DIR / "02_system_spec" / "03_CONSTRAINTS_AND_FEASIBILITY.md").read_text(
+        encoding="utf-8"
+    )
+    tables_dir = SPEC_DIR / "02_system_spec" / "tables"
+    t10 = (tables_dir / "10_transfer_routes_and_aux.md").read_text(encoding="utf-8")
+    t11 = (tables_dir / "11_tool_state_cut.md").read_text(encoding="utf-8")
+    t12 = (tables_dir / "12_lot_state_cut.md").read_text(encoding="utf-8")
+    t14 = (tables_dir / "14_schedule_events.md").read_text(encoding="utf-8")
+    t23 = (tables_dir / "23_carry_over_and_targets_cut.md").read_text(encoding="utf-8")
+
+    # 1. Cross-product / cross-step batching via lot_members.
+    for doc in (ss02, t11, t23):
+        assert "lot_members" in doc
+
+    # 2. C16 interval_time_ms modeled with process_interval nonprod block.
+    assert "interval_time_ms" in ss03
+    assert "process_interval" in ss03
+    assert "process_interval" in t14
+
+    # 3. C13 timed-release HELD enabled in v1 (18 covered / 15 v1.1-v2).
+    assert "hold_release_at_ms < as_of_ms + horizon_ms" in ss01
+    assert "hold_release_at_ms < as_of_ms + horizon_ms" in t12
+    assert "18 个语义条目" in ss03
+    assert "15 个语义条目" in ss03
+
+    # 4. C04 re-pin on tool down rule.
+    assert "repin_down_threshold_ms" in ss03
+
+    # 5. C29 MOUNT capacity & SETUP parallelism rule.
+    for doc in (ss03, t10, t14):
+        assert "MOUNT" in doc
+        assert "aux_inventory_capacity" in doc
