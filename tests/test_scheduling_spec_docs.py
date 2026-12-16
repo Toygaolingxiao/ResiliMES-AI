@@ -10,15 +10,20 @@ Verifies:
 4. No stale unit/field leftovers, contradictions, or broken relative markdown links.
 5. No banned writing buzzwords from fab-engineering-writing skill.
 6. All 23 per-table spec sheets exist, cover all 41 catalog.py datasets, absorb
-   required v1 columns (zero unintentional drops on v1 Must tables), define
+   every v1 column of every dataset (zero unintentional drops; declared renames
+   and file-level provenance declarations are explicit, never implicit), define
    ScheduleFeedback, and keep PlanProvenance.source consistent with explain_bridge.
+   Column-name coverage only: types, nullability, PKs and mapping semantics
+   (e.g. lots -> LotStateCut conversions) are not verified by this guard.
 """
 
 from __future__ import annotations
 
 import hashlib
 import re
+import unicodedata
 from pathlib import Path
+from urllib.parse import unquote
 
 ROOT = Path(__file__).resolve().parents[1]
 SPEC_DIR = ROOT / "docs" / "specs" / "scheduling"
@@ -55,7 +60,36 @@ _FORBIDDEN_PREFIX_DIGESTS: frozenset[str] = frozenset(
 )
 
 _TOKEN_RX = re.compile(r"[A-Za-z][A-Za-z0-9_]*")
-_LINK_RX = re.compile(r"\[[^\]]*\]\(([^)#]+)(?:#([^)]+))?\)")
+_LINK_RX = re.compile(r"\[[^\]]*\]\(([^)]+)\)")
+
+
+def _github_anchor(heading: str) -> str:
+    """GitHub markdown heading anchor: lowercase, drop punctuation, spaces to hyphens."""
+    text = heading.strip().strip("#").strip().lower()
+    text = re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", text)  # link text only
+    text = text.replace("`", "")
+    kept = [ch for ch in text if ch in "-_" or ch.isspace() or unicodedata.category(ch)[0] in "LMN"]
+    return re.sub(r"\s+", "-", "".join(kept).strip())
+
+
+def _heading_anchors(text: str) -> set[str]:
+    anchors: set[str] = set()
+    seen: dict[str, int] = {}
+    in_fence = False
+    for line in text.splitlines():
+        if line.lstrip().startswith("```"):
+            in_fence = not in_fence
+            continue
+        if in_fence:
+            continue
+        match = re.match(r"^#{1,6}\s+(.*)$", line)
+        if not match:
+            continue
+        base = _github_anchor(match.group(1))
+        count = seen.get(base, 0)
+        seen[base] = count + 1
+        anchors.add(base if count == 0 else f"{base}-{count}")
+    return anchors
 
 
 def _spec_files() -> list[Path]:
@@ -90,6 +124,22 @@ def _extract_table_columns(text: str, section_prefix: str | None = None) -> set[
 
 
 def test_no_legacy_source_identifiers_in_scheduling_specs() -> None:
+    # Pin the digest counts: deleting a forbidden digest must fail loudly,
+    # not silently shrink the scan. Adding one is a deliberate edit here.
+    assert len(_FORBIDDEN_EXACT_DIGESTS) == 16
+    assert len(_FORBIDDEN_PREFIX_DIGESTS) == 4
+    # Pin the sets themselves, not just their sizes: swapping a digest for
+    # junk at the same count must also fail. Intentional additions update
+    # these hashes in the same change. Case/split variants of the forbidden
+    # identifiers are NOT covered: variant digests need the plaintext holder.
+    assert (
+        hashlib.sha256("\n".join(sorted(_FORBIDDEN_EXACT_DIGESTS)).encode()).hexdigest()
+        == "c6cd5635e9e4b84c6782e90595bb6e48db1cb351fef7e964c0eba71b9083cbd7"
+    )
+    assert (
+        hashlib.sha256("\n".join(sorted(_FORBIDDEN_PREFIX_DIGESTS)).encode()).hexdigest()
+        == "3f2d825909bda045cb8e177cbff73ca4062aa6db0f4d8c9c5fb29e9c4f7ff9e7"
+    )
     violations: list[str] = []
     for path in _spec_files():
         rel = path.relative_to(ROOT).as_posix()
@@ -167,10 +217,21 @@ def test_no_stale_units_contradictions_or_broken_links() -> None:
                     stale_hits.append(f"{rel}:{lineno}")
             for match in _LINK_RX.finditer(line):
                 target = match.group(1).strip()
+                if target.startswith("<") and ">" in target:
+                    target = target[1 : target.index(">")]
+                else:
+                    target = target.split()[0] if target.split() else target
                 if target.startswith(("http://", "https://", "mailto:")):
                     continue
-                if not (path.parent / target).resolve().exists():
+                file_part, _, anchor = target.partition("#")
+                dest = path if not file_part else (path.parent / unquote(file_part)).resolve()
+                if not dest.exists():
                     broken_links.append(f"{rel}:{lineno} -> {target}")
+                    continue
+                if anchor and dest.suffix == ".md":
+                    anchors = _heading_anchors(dest.read_text(encoding="utf-8"))
+                    if unquote(anchor).lower() not in anchors:
+                        broken_links.append(f"{rel}:{lineno} -> {target} (anchor)")
     assert not stale_hits, f"Stale unit/field/count leftovers found at: {stale_hits}"
     assert not broken_links, f"Broken relative markdown links: {broken_links}"
 
@@ -226,7 +287,9 @@ def test_all_23_table_specs_cover_41_datasets_and_absorb_v1_columns() -> None:
     missing_ds = [ds.name for ds in DATASETS if f"`{ds.name}`" not in index_text]
     assert not missing_ds, f"catalog.py datasets missing from 00_TABLE_INDEX.md: {missing_ds}"
 
-    # Verify every v1 Must table spec absorbs all required catalog.py v1 columns (zero silent drops).
+    # Verify every catalog.py v1 column is absorbed by its spec section
+    # (zero silent drops). The mapping must cover exactly the catalog:
+    # a new dataset fails here until its spec section is registered.
     absorbed_checks: tuple[tuple[str, str, str | None], ...] = (
         ("tools", "01_tools.md", "## 1."),
         ("tool_groups", "01_tools.md", "## 1."),
@@ -237,22 +300,165 @@ def test_all_23_table_specs_cover_41_datasets_and_absorb_v1_columns() -> None:
         ("setup_times", "06_setup_times.md", "## 1."),
         ("inhibit_rules", "07_inhibit_rules.md", "## 1."),
         ("inhibit_exceptions", "07_inhibit_rules.md", "## 2."),
+        ("qtime_zones", "08_qtime_zones.md", "## 1."),
         ("maintenance_windows", "09_maintenance_windows.md", "## 1."),
         ("transfer_routes", "10_transfer_routes_and_aux.md", "## 1."),
         ("aux_resources", "10_transfer_routes_and_aux.md", "## 2."),
+        ("lots", "12_lot_state_cut.md", "## 2."),
         ("schedule_events", "14_schedule_events.md", "## 1."),
         ("aux_resource_events", "14_schedule_events.md", "## 3."),
         ("tool_ports", "17_tool_ports.md", "## 1."),
+        ("bonding_tools", "18_v2_route_and_bonding.md", "## 1."),
+        ("bonding_rules", "18_v2_route_and_bonding.md", "## 2."),
+        ("branch_rules", "18_v2_route_and_bonding.md", "## 3."),
+        ("rework_rules", "18_v2_route_and_bonding.md", "## 4."),
+        ("step_skip_rules", "18_v2_route_and_bonding.md", "## 5."),
+        ("manual_instructions", "19_v2_external_instructions.md", "## 1."),
+        ("dispatch_reservations", "19_v2_external_instructions.md", "## 2."),
+        ("tool_designations", "19_v2_external_instructions.md", "## 3."),
+        ("eligible_tool_instructions", "19_v2_external_instructions.md", "## 4."),
+        ("upstream_priority_instructions", "19_v2_external_instructions.md", "## 5."),
+        ("upstream_location_instructions", "19_v2_external_instructions.md", "## 6."),
+        ("remeasurement_instructions", "19_v2_external_instructions.md", "## 7."),
+        ("cumulative_counters", "20_v2_counters_dummy_and_alarms.md", "## 1."),
+        ("film_counters", "20_v2_counters_dummy_and_alarms.md", "## 2."),
+        ("dummy_policies", "20_v2_counters_dummy_and_alarms.md", "## 3."),
+        ("conditioning_dummy_policies", "20_v2_counters_dummy_and_alarms.md", "## 4."),
+        ("alarm_blocks", "20_v2_counters_dummy_and_alarms.md", "## 5."),
+        ("factory_calendar", "20_v2_counters_dummy_and_alarms.md", "## 6."),
+        ("tool_parameters", "20_v2_counters_dummy_and_alarms.md", "## 7."),
+        ("schedule_parameters", "20_v2_counters_dummy_and_alarms.md", "## 8."),
+        ("lot_releases", "21_v2_location_rules_and_releases.md", "## 1."),
+        ("lot_location_rules", "21_v2_location_rules_and_releases.md", "## 2."),
+        ("step_location_rules", "21_v2_location_rules_and_releases.md", "## 3."),
+        ("macro_transfer_rules", "21_v2_location_rules_and_releases.md", "## 4."),
     )
+    checked_names = [name for name, _, _ in absorbed_checks]
+    assert len(checked_names) == len(set(checked_names)) == 41
+    assert set(checked_names) == {ds.name for ds in DATASETS}, (
+        "absorbed_checks must register every catalog dataset exactly once: "
+        f"unregistered={sorted({ds.name for ds in DATASETS} - set(checked_names))} "
+        f"unknown={sorted(set(checked_names) - {ds.name for ds in DATASETS})}"
+    )
+    assert len(DATASETS) == 41
+    # Classification pinned by enumeration (index: 26 zero-change + 14 extended
+    # + 1 v1-only = 41 catalog datasets; 6 further v2 tables are new, giving
+    # 46 active). Swapping a dataset between classes must fail here, not just
+    # keep the "26 / 14 / 46" substrings in the index true. Changing the
+    # classification is an owner decision: update this enumeration with it.
+    zero_change = {
+        "lots",
+        "aux_resource_events",
+        "bonding_tools",
+        "bonding_rules",
+        "branch_rules",
+        "rework_rules",
+        "step_skip_rules",
+        "manual_instructions",
+        "dispatch_reservations",
+        "tool_designations",
+        "eligible_tool_instructions",
+        "upstream_priority_instructions",
+        "upstream_location_instructions",
+        "remeasurement_instructions",
+        "cumulative_counters",
+        "film_counters",
+        "dummy_policies",
+        "conditioning_dummy_policies",
+        "alarm_blocks",
+        "factory_calendar",
+        "tool_parameters",
+        "schedule_parameters",
+        "lot_releases",
+        "lot_location_rules",
+        "step_location_rules",
+        "macro_transfer_rules",
+    }
+    extended = {
+        "tools",
+        "tool_ports",
+        "tool_recipe_capability",
+        "process_gas_capability",
+        "route_steps",
+        "process_time_matrix",
+        "setup_times",
+        "inhibit_rules",
+        "inhibit_exceptions",
+        "qtime_zones",
+        "maintenance_windows",
+        "transfer_routes",
+        "aux_resources",
+        "schedule_events",
+    }
+    v1_only = {"tool_groups"}
+    new_v2_tables = {
+        "locations",
+        "tool_nonprod_events",
+        "lot_plans",
+        "transfer_events",
+        "qtime_audit",
+        "unscheduled",
+    }
+    assert (len(zero_change), len(extended), len(v1_only), len(new_v2_tables)) == (26, 14, 1, 6)
+    assert not (zero_change & extended) and not (zero_change & v1_only)
+    assert not (extended & v1_only) and not (new_v2_tables & {ds.name for ds in DATASETS})
+    assert zero_change | extended | v1_only == {ds.name for ds in DATASETS}
+    assert len(zero_change) + len(extended) + len(new_v2_tables) == 46
+    # Declared v1 -> v2 renames: the old name need not appear as a column row,
+    # but the rename must be written in the spec and the new name must be a column.
+    renamed_v1_columns: dict[str, dict[str, str]] = {
+        "qtime_zones": {
+            "start_sequence": "origin_sequence",
+            "end_sequence": "target_sequence",
+        },
+    }
+    # Sheets 18-21 declare the two provenance columns once per file
+    # ("all tables include snapshot_id and source_row_hash") instead of
+    # repeating them as column rows in every section.
+    provenance_declared_files = {
+        "18_v2_route_and_bonding.md",
+        "19_v2_external_instructions.md",
+        "20_v2_counters_dummy_and_alarms.md",
+        "21_v2_location_rules_and_releases.md",
+    }
+    provenance_columns = {"snapshot_id", "source_row_hash"}
     column_drops: list[str] = []
     for ds_name, filename, section_prefix in absorbed_checks:
         ds = get_dataset(ds_name)
-        spec_cols = _extract_table_columns(
-            (tables_dir / filename).read_text(encoding="utf-8"), section_prefix
+        spec_text = (tables_dir / filename).read_text(encoding="utf-8")
+        # Section identity pin: the numbered heading must name this dataset
+        # (single-table sheets use the generic column-spec heading; lots is
+        # the mapping section; tool_groups is absorbed into the tools sheet).
+        heading = next(
+            (line for line in spec_text.splitlines() if line.startswith(section_prefix)),
+            "",
         )
-        dropped = sorted(set(ds.field_names) - spec_cols)
+        generic_heading = "项目定义\uff08Column Specification\uff09" in heading
+        named_heading = (
+            f"`{ds_name}`" in heading
+            or f"`{ds_name}.parquet`" in heading
+            or f"`catalog.py:{ds_name}`" in heading
+        )
+        if not (named_heading or generic_heading or ds_name == "tool_groups"):
+            column_drops.append(f"{ds_name} ({filename}): heading {heading!r} does not name it")
+        spec_cols = _extract_table_columns(spec_text, section_prefix)
+        absorbed = set(spec_cols)
+        for old_name, new_name in renamed_v1_columns.get(ds_name, {}).items():
+            if f"`{old_name} \u2192 {new_name}`" in spec_text and new_name in spec_cols:
+                absorbed.add(old_name)
+        if filename in provenance_declared_files and all(
+            f"`{col}" in spec_text for col in provenance_columns
+        ):
+            absorbed |= provenance_columns
+        dropped = sorted(set(ds.field_names) - absorbed)
         if dropped:
             column_drops.append(f"{ds_name} ({filename}): missing {dropped}")
+        # Zero-change tables must match exactly: a spec-side column addition
+        # is a classification change, not a silent extension.
+        if ds_name in zero_change:
+            extra = sorted(absorbed - set(ds.field_names))
+            if extra:
+                column_drops.append(f"{ds_name} ({filename}): zero-change but extra {extra}")
     assert not column_drops, f"v1 catalog columns accidentally dropped in v2 specs: {column_drops}"
 
     # Verify ScheduleFeedback, LIVE_AT_HORIZON, split second-transport & explain_bridge SOURCES.
@@ -288,21 +494,28 @@ def test_cross_book_section_references_resolve() -> None:
         book_sections[book_num] = secs
 
     broken_refs: list[str] = []
-    ref_rx = re.compile(r"第\s*([1-5])\s*册\s*§(\d+(?:\.\d+)?)(?:\s*与\s*§(\d+(?:\.\d+)?))?")
+    # Continuation forms (与/和/、/及 §y, §z) and unknown book numbers are
+    # checked too; a reference the pattern cannot see is a silent shrink.
+    ref_rx = re.compile(r"第\s*(\d+)\s*册((?:\s*[与和、及]?\s*§\s*\d+(?:\.\d+)*)+)")
+    checked_refs = 0
     for path in _spec_files():
         rel = path.relative_to(ROOT).as_posix()
         for lineno, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
             for match in ref_rx.finditer(line):
                 book_num = match.group(1)
-                for sec in (match.group(2), match.group(3)):
-                    if sec and sec not in book_sections[book_num]:
+                for sec in re.findall(r"§\s*(\d+(?:\.\d+)*)", match.group(2)):
+                    checked_refs += 1
+                    if book_num not in book_sections or sec not in book_sections[book_num]:
                         broken_refs.append(f"{rel}:{lineno} -> 第 {book_num} 册 §{sec}")
+    # Denominator pin: format drift must not silently shrink coverage to zero.
+    assert checked_refs >= 11, f"cross-book refs checked: {checked_refs}"
     assert not broken_refs, f"Broken cross-book section references: {broken_refs}"
 
 
 def test_table_header_pks_match_column_tables() -> None:
     tables_dir = SPEC_DIR / "02_system_spec" / "tables"
     mismatches: list[str] = []
+    checked_files = 0
     pk_hdr_rx = re.compile(r"^- \*\*主键\uff08PK\uff09\*\*\uff1a`?\(([^)`]+)\)`?")
     for path in sorted(tables_dir.glob("[0-9][0-9]_*.md")):
         if path.name == "00_TABLE_INDEX.md":
@@ -335,10 +548,16 @@ def test_table_header_pks_match_column_tables() -> None:
                     col_match = re.search(r"`([a-z0-9_]+)`", cells[0])
                     if col_match:
                         table_pks.add(col_match.group(1))
+        if table_pks:
+            checked_files += 1
         if table_pks and header_pks != table_pks:
             mismatches.append(
                 f"{path.name}: header={sorted(header_pks)} vs table={sorted(table_pks)}"
             )
+    # Denominator pin: multi-table sheets (07/10/13/14) and the compact
+    # sheets (18-22, no PK column to compare) are currently skipped; the
+    # effective coverage must not silently shrink below today's 13 files.
+    assert checked_files >= 13, f"PK header checks effective on {checked_files} files"
     assert not mismatches, f"Header PK vs column-table PK mismatches: {mismatches}"
 
 
@@ -417,3 +636,16 @@ def test_phase3_basic_design_locks_core_decisions() -> None:
     assert "26 张" in t_idx
     assert "14 张" in t_idx
     assert "46 张" in t_idx
+
+
+def test_github_anchor_slugification() -> None:
+    assert (
+        _github_anchor("1. 项目定义\uff08Column Specification\uff09")
+        == "1-项目定义column-specification"
+    )
+    assert (
+        _github_anchor("`ScheduleFeedback` 与 LIVE_AT_HORIZON")
+        == "schedulefeedback-与-live_at_horizon"
+    )
+    anchors = _heading_anchors("# Title\n\n## Dup\n\n## Dup\n\n```\n## Not A Heading\n```\n")
+    assert anchors == {"title", "dup", "dup-1"}
