@@ -789,6 +789,7 @@
   }
 
 
+  const KNOWN_STATES = ["run", "setup", "batch_wait", "idle", "pm", "down"];
   function stateLegend() {
     const c = C();
     return el("div", { class: "fx-legend" }, ["run", "setup", "batch_wait", "idle", "pm", "down"].map((k) =>
@@ -800,14 +801,18 @@
     const c = C();
     const data = await api("layout", { t: S.t });
     const legend = stateLegend();
-    const buildings = ["A", "B"].map((building) => {
+    const known = ["A", "B"];
+    const extra = [...new Set(data.families.map((f) => f.building))]
+      .filter((b) => !known.includes(b)).sort();
+    const buildings = [...known, ...extra].map((building) => {
       const fams = data.families.filter((f) => f.building === building);
       const groups = [...new Set(fams.map((f) => f.group))].sort();
       const bays = groups.map((group) => layoutBay(group, fams.filter((f) => f.group === group)));
       const tools = fams.reduce((n, f) => n + f.states.length, 0);
       return el("section", { class: "fx-building" },
         el("header", { class: "fx-building-head" },
-          el("h3", { text: building === "A" ? c.ly.buildingA : c.ly.buildingB }),
+          el("h3", { text: building === "A" ? c.ly.buildingA
+            : building === "B" ? c.ly.buildingB : building }),
           el("span", { class: "fx-note", text: fill(c.ly.bayTools, { fams: fams.length, tools }) })),
         el("div", { class: "fx-bays" }, bays));
     });
@@ -842,12 +847,14 @@
         el("strong", { text: f.family }),
         el("span", { text: String(f.states.length) })),
       el("div", { class: "fx-cells" },
-        f.states.map((st) => el("i", { class: `st-${st}` }))));
+        f.states.map((st) => el("i", {
+          class: KNOWN_STATES.includes(st) ? `st-${st}` : "st-unknown",
+        }))));
     if (typeof bindTip === "function") {
       const lines = [`${f.family} · ${f.group} · ${f.building}`,
-        ["run", "setup", "batch_wait", "idle", "pm", "down"]
-          .filter((k) => counts[k]).map((k) => `${c.states[k]} ${counts[k]}`).join(" · "),
-        `${c.ov.util} ${pct(f.util)} · ${fill(c.ly.tipQueue, { q: f.queue, limit: f.threshold })}${f.pileup ? ` · ${c.tl.pileup}` : ""}`];
+        Object.keys(counts).sort()
+          .map((k) => `${c.states[k] || k} ${counts[k]}`).join(" · "),
+        `${c.ly.util4h} ${pct(f.util)} · ${fill(c.ly.tipQueue, { q: f.queue, limit: f.threshold })}${f.pileup ? ` · ${c.tl.pileup}` : ""}`];
       if (f.queue_top.length) {
         lines.push(fill(c.ly.tipTop, { lots: f.queue_top.map((q) => q.lot).join(", ") }));
       }
