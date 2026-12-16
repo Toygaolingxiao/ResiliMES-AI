@@ -318,3 +318,4 @@ html[data-theme="dark"] .fx-reason.prio { background: #2e1065; color: #ddd6fe; }
 .fx-cells i.st-idle { background: var(--chart-fab-idle); }
 .fx-cells i.st-pm { background: var(--chart-fab-pm); }
 .fx-cells i.st-down { background: var(--chart-fab-down); }
+.fx-cells i.st-unknown { background: transparent; box-shadow: inset 0 0 0 1px var(--ink); }
