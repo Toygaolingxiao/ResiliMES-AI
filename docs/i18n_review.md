@@ -403,6 +403,7 @@ Times in critic messages are the shift clock (the scenario horizon plus the minu
 | `fab.tabs.batches` | Furnace batches | 炉管批次 | 炉バッチ |
 | `fab.tabs.events` | Event log | 事件记录 | イベント記録 |
 | `fab.tabs.kpis` | Daily KPIs | 每日指标 | 日次指標 |
+| `fab.tabs.layout` | Layout | 工厂布局 | 工場レイアウト |
 | `fab.source` | Public industry benchmark (SMT2020) | 公开行业基准（SMT2020） | 公開業界ベンチマーク（SMT2020） |
 | `fab.sourceLine` | {lots} lots · {tools} tools · {families} tool families · {routes} routes · 48 h simulated, seed {seed} | {lots} 个批次 · {tools} 台设备 · {families} 个设备族 · {routes} 条工艺路线 · 模拟 48 小时，种子 {seed} | {lots} ロット · {tools} 台 · {families} 装置ファミリー · {routes} ルート · 48 時間シミュレーション、シード {seed} |
 | `fab.book` | Scenario | 场景 | シナリオ |
@@ -622,6 +623,14 @@ Times in critic messages are the shift clock (the scenario horizon plus the minu
 | `fab.kp.act.idle` | Idle | 空闲 | 待機 |
 | `fab.kp.load` | Load by area | 各工艺区负荷 | 工程エリア別の負荷 |
 | `fab.kp.classWait` | Mean queue per step by class | 各等级每步平均排队 | 区分別のステップあたり平均待ち |
+| `fab.ly.buildingA` | Building A · front end (FE) | A 楼 · 前段 (FE) | A棟 · 前工程 (FE) |
+| `fab.ly.buildingB` | Building B · back end (BE) | B 楼 · 后段 (BE) | B棟 · 後工程 (BE) |
+| `fab.ly.note` | Schematic placement (fab rule example, not SMT2020 data): FE families in Building A, BE in Building B, untagged Implant/Delay_32 in A. Cross-building move {min} min. Cell = one tool, coloured by state at the selected time. | 示意摆放（fab rule 示例，不是 SMT2020 数据）：FE family 在 A 楼、BE 在 B 楼、无标记的 Implant/Delay_32 在 A 楼。跨楼搬运 {min} 分钟。每格一台机台，颜色为所选时刻的状态。 | 模式配置（fab rule の例であり SMT2020 データではない）：FE family は A棟、BE は B棟、無印の Implant/Delay_32 は A棟。棟間搬送 {min} 分。1マス=1台、色は選択時刻の状態。 |
+| `fab.ly.bayTools` | {fams} families · {tools} tools | {fams} 个 family · {tools} 台 | {fams} families · {tools} 台 |
+| `fab.ly.delay` | Delay station (not a process tool) | 延迟站（非加工机台） | 遅延ステーション（加工装置ではない） |
+| `fab.ly.tipQueue` | Queue {q} / limit {limit} | 队列 {q} / 上限 {limit} | 待ち {q} / 上限 {limit} |
+| `fab.ly.tipTop` | Waiting: {lots} | 等待中：{lots} | 待ちロット：{lots} |
+| `fab.ly.bayTip` | {tools} tools · busy {util} · queue {q} · {pile} piled-up families | {tools} 台 · 稼动 {util} · 队列 {q} · {pile} 个 family 堆积 | {tools} 台 · 稼働 {util} · 待ち {q} · 山積み {pile} families |
 | `fab.whatifOpen` | Open this what-if in the fab views | 在工厂视图中打开这个假设 | この試算を工場ビューで開く |
 | `fab.dayShort` | D{d} | 第{d}天 | {d}日目 |
 | `shiftLead.title` | AI shift lead · study run | AI班长 · 实验运行 | AI当直 · 検証の実行 |
@@ -1159,6 +1168,7 @@ Times in critic messages are the shift clock (the scenario horizon plus the minu
 | `runReady` | Showing a saved reschedule. | 正在显示已保存的重排。 | 保存された再スケジュールを表示しています。 |
 | `runEmptyOption` | None | 无 | なし |
 | `runLoading` | Loading. | 读取中。 | 読み込み中。 |
+
 ## AI shift lead study progress (new, needs zh/ja review)
 
 The `shiftLead.*` keys label the study progress card in the console rail
