@@ -625,12 +625,13 @@ Times in critic messages are the shift clock (the scenario horizon plus the minu
 | `fab.kp.classWait` | Mean queue per step by class | 各等级每步平均排队 | 区分別のステップあたり平均待ち |
 | `fab.ly.buildingA` | Building A · front end (FE) | A 楼 · 前段 (FE) | A棟 · 前工程 (FE) |
 | `fab.ly.buildingB` | Building B · back end (BE) | B 楼 · 后段 (BE) | B棟 · 後工程 (BE) |
-| `fab.ly.note` | Schematic placement (fab rule example, not SMT2020 data): FE families in Building A, BE in Building B, untagged Implant/Delay_32 in A. Cross-building move {min} min. Cell = one tool, coloured by state at the selected time. | 示意摆放（fab rule 示例，不是 SMT2020 数据）：FE family 在 A 楼、BE 在 B 楼、无标记的 Implant/Delay_32 在 A 楼。跨楼搬运 {min} 分钟。每格一台机台，颜色为所选时刻的状态。 | 模式配置（fab rule の例であり SMT2020 データではない）：FE family は A棟、BE は B棟、無印の Implant/Delay_32 は A棟。棟間搬送 {min} 分。1マス=1台、色は選択時刻の状態。 |
+| `fab.ly.note` | Schematic placement (fab rule example, not SMT2020 data): FE families in Building A, BE in Building B, untagged Implant/Delay_32 in A. The {min} min cross-building move applies only when the fab-layout switch was on for this book; otherwise the buildings are placement only. Cell = one tool, coloured by state at the selected time. | 示意摆放（fab rule 示例，不是 SMT2020 数据）：FE family 在 A 楼、BE 在 B 楼、无标记的 Implant/Delay_32 在 A 楼。跨楼搬运 {min} 分钟仅当该 book 运行时 fab layout 开关开启才生效，否则楼栋只是摆放示意。每格一台机台，颜色为所选时刻的状态。 | 模式図的な配置（fab rule の例であり SMT2020 データではない）：FE family は A棟、BE は B棟、無印の Implant/Delay_32 は A棟。棟間搬送 {min} 分は、この book の実行時に fab layout スイッチが有効だった場合にのみ適用され、それ以外では棟は配置の示意にすぎない。1マス=1台、色は選択時刻の状態。 |
 | `fab.ly.bayTools` | {fams} families · {tools} tools | {fams} 个 family · {tools} 台 | {fams} families · {tools} 台 |
 | `fab.ly.delay` | Delay station (not a process tool) | 延迟站（非加工机台） | 遅延ステーション（加工装置ではない） |
-| `fab.ly.tipQueue` | Queue {q} / limit {limit} | 队列 {q} / 上限 {limit} | 待ち {q} / 上限 {limit} |
-| `fab.ly.tipTop` | Waiting: {lots} | 等待中：{lots} | 待ちロット：{lots} |
-| `fab.ly.bayTip` | {tools} tools · busy {util} · queue {q} · {pile} piled-up families | {tools} 台 · 稼动 {util} · 队列 {q} · {pile} 个 family 堆积 | {tools} 台 · 稼働 {util} · 待ち {q} · 山積み {pile} families |
+| `fab.ly.tipQueue` | Queue {q} / WIP guide {limit} | 队列 {q} / WIP 目安 {limit} | 待ち {q} / WIP目安 {limit} |
+| `fab.ly.tipTop` | Dispatch order: {lots} | 派工顺序：{lots} | 派工順：{lots} |
+| `fab.ly.bayTip` | {tools} tools · busy now {util} · queue {q} · {pile} piled-up families | {tools} 台 · 当前稼动 {util} · 队列 {q} · {pile} 个 family 堆积 | {tools} 台 · 現在の稼働 {util} · 待ち {q} · 山積み {pile} families |
+| `fab.ly.util4h` | Busy (past 4 h) | 稼动（过去 4 小时） | 稼働（過去4時間） |
 | `fab.whatifOpen` | Open this what-if in the fab views | 在工厂视图中打开这个假设 | この試算を工場ビューで開く |
 | `fab.dayShort` | D{d} | 第{d}天 | {d}日目 |
 | `shiftLead.title` | AI shift lead · study run | AI班长 · 实验运行 | AI当直 · 検証の実行 |
