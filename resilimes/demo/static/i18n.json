@@ -718,12 +718,13 @@
       "ly": {
         "buildingA": "Building A · front end (FE)",
         "buildingB": "Building B · back end (BE)",
-        "note": "Schematic placement (fab rule example, not SMT2020 data): FE families in Building A, BE in Building B, untagged Implant/Delay_32 in A. Cross-building move {min} min. Cell = one tool, coloured by state at the selected time.",
+        "note": "Schematic placement (fab rule example, not SMT2020 data): FE families in Building A, BE in Building B, untagged Implant/Delay_32 in A. The {min} min cross-building move applies only when the fab-layout switch was on for this book; otherwise the buildings are placement only. Cell = one tool, coloured by state at the selected time.",
         "bayTools": "{fams} families · {tools} tools",
         "delay": "Delay station (not a process tool)",
-        "tipQueue": "Queue {q} / limit {limit}",
-        "tipTop": "Waiting: {lots}",
-        "bayTip": "{tools} tools · busy {util} · queue {q} · {pile} piled-up families"
+        "tipQueue": "Queue {q} / WIP guide {limit}",
+        "tipTop": "Dispatch order: {lots}",
+        "bayTip": "{tools} tools · busy now {util} · queue {q} · {pile} piled-up families",
+        "util4h": "Busy (past 4 h)"
       },
       "whatifOpen": "Open this what-if in the fab views",
       "dayShort": "D{d}"
@@ -2025,12 +2026,13 @@
       "ly": {
         "buildingA": "A 楼 · 前段 (FE)",
         "buildingB": "B 楼 · 后段 (BE)",
-        "note": "示意摆放（fab rule 示例，不是 SMT2020 数据）：FE family 在 A 楼、BE 在 B 楼、无标记的 Implant/Delay_32 在 A 楼。跨楼搬运 {min} 分钟。每格一台机台，颜色为所选时刻的状态。",
+        "note": "示意摆放（fab rule 示例，不是 SMT2020 数据）：FE family 在 A 楼、BE 在 B 楼、无标记的 Implant/Delay_32 在 A 楼。跨楼搬运 {min} 分钟仅当该 book 运行时 fab layout 开关开启才生效，否则楼栋只是摆放示意。每格一台机台，颜色为所选时刻的状态。",
         "bayTools": "{fams} 个 family · {tools} 台",
         "delay": "延迟站（非加工机台）",
-        "tipQueue": "队列 {q} / 上限 {limit}",
-        "tipTop": "等待中：{lots}",
-        "bayTip": "{tools} 台 · 稼动 {util} · 队列 {q} · {pile} 个 family 堆积"
+        "tipQueue": "队列 {q} / WIP 目安 {limit}",
+        "tipTop": "派工顺序：{lots}",
+        "bayTip": "{tools} 台 · 当前稼动 {util} · 队列 {q} · {pile} 个 family 堆积",
+        "util4h": "稼动（过去 4 小时）"
       },
       "whatifOpen": "在工厂视图中打开这个假设",
       "dayShort": "第{d}天"
@@ -3332,12 +3334,13 @@
       "ly": {
         "buildingA": "A棟 · 前工程 (FE)",
         "buildingB": "B棟 · 後工程 (BE)",
-        "note": "模式配置（fab rule の例であり SMT2020 データではない）：FE family は A棟、BE は B棟、無印の Implant/Delay_32 は A棟。棟間搬送 {min} 分。1マス=1台、色は選択時刻の状態。",
+        "note": "模式図的な配置（fab rule の例であり SMT2020 データではない）：FE family は A棟、BE は B棟、無印の Implant/Delay_32 は A棟。棟間搬送 {min} 分は、この book の実行時に fab layout スイッチが有効だった場合にのみ適用され、それ以外では棟は配置の示意にすぎない。1マス=1台、色は選択時刻の状態。",
         "bayTools": "{fams} families · {tools} 台",
         "delay": "遅延ステーション（加工装置ではない）",
-        "tipQueue": "待ち {q} / 上限 {limit}",
-        "tipTop": "待ちロット：{lots}",
-        "bayTip": "{tools} 台 · 稼働 {util} · 待ち {q} · 山積み {pile} families"
+        "tipQueue": "待ち {q} / WIP目安 {limit}",
+        "tipTop": "派工順：{lots}",
+        "bayTip": "{tools} 台 · 現在の稼働 {util} · 待ち {q} · 山積み {pile} families",
+        "util4h": "稼働（過去4時間）"
       },
       "whatifOpen": "この試算を工場ビューで開く",
       "dayShort": "{d}日目"
