@@ -80,6 +80,14 @@ def fab_tools(
     return replay.tools_view(rp, replay.clamp_t(rp, t), group, family)
 
 
+@router.get("/layout")
+def fab_layout(
+    request: Request, book: str = _book_query(), t: float | None = _time_query()
+) -> dict[str, Any]:
+    rp = _book(request, book)
+    return replay.layout_view(rp, replay.clamp_t(rp, t))
+
+
 @router.get("/flow")
 def fab_flow(
     request: Request, book: str = _book_query(), t: float | None = _time_query()

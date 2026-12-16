@@ -290,3 +290,31 @@ html[data-theme="dark"] .fx-reason.prio { background: #2e1065; color: #ddd6fe; }
 .fx-alerts small { text-align: right; }
 .fx-alert-line { font-size: 12.5px; color: var(--ink); }
 .fx-table td, .fx-table th { white-space: nowrap; }
+
+.fx-buildings { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: start; }
+.fx-building { background: var(--card); border: 1px solid var(--line-strong); padding: 12px; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.fx-building-head { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.fx-building-head h3 { margin: 0; font-size: 16px; font-weight: 600; }
+.fx-bays { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; align-items: start; }
+.fx-bay { border: 1px solid var(--line); background: var(--sheet); padding: 8px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.fx-bay.delay { opacity: 0.75; }
+.fx-bay-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.fx-bay-head strong { font-size: 13px; }
+.fx-bay > .fx-note { margin: 0; }
+.fx-famgrid { display: flex; flex-wrap: wrap; gap: 4px; }
+.fx-fambox { border: 1px solid var(--line); background: var(--card); padding: 4px; min-width: 88px; flex: 1 1 88px; display: flex; flex-direction: column; gap: 4px; }
+.fx-fambox.pile { box-shadow: inset 0 2px 0 var(--amber-fill); }
+.fx-fambox-head { display: flex; justify-content: space-between; gap: 4px; font-size: 12px; }
+.fx-fambox-head strong { font-weight: 600; overflow-wrap: anywhere; }
+.fx-fambox-head span { color: var(--muted); font-variant-numeric: tabular-nums; }
+.fx-cells { display: flex; flex-wrap: wrap; gap: 0; }
+.fx-cells i { width: 8px; height: 8px; display: block; }
+@media (max-width: 1023px) {
+  .fx-buildings { grid-template-columns: minmax(0, 1fr); }
+}
+.fx-cells i.st-run { background: var(--chart-fab-run); }
+.fx-cells i.st-setup { background: var(--chart-fab-setup); }
+.fx-cells i.st-batch_wait { background: var(--chart-fab-wait); }
+.fx-cells i.st-idle { background: var(--chart-fab-idle); }
+.fx-cells i.st-pm { background: var(--chart-fab-pm); }
+.fx-cells i.st-down { background: var(--chart-fab-down); }

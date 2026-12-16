@@ -28,6 +28,7 @@ from resilimes.smt.fab import (
     Fab,
     load_fab,
 )
+from resilimes.smt.layout import EXAMPLE_TWO_BUILDINGS, family_buildings
 from resilimes.smt.scenarios import HOT_DUE_SEC, PM_OPEN_SEC, STUDY_HORIZON_SEC
 from resilimes.smt.simulate import (
     RunResult,
@@ -1209,6 +1210,44 @@ def tools_view(rp: Replay, t: float, group: str | None, family: str | None) -> d
         "window": [window0, window1],
         "groups": sorted(groups.values(), key=lambda row: row["group"]),
         "families": out,
+    }
+
+
+def layout_view(rp: Replay, t: float) -> dict[str, Any]:
+    """Schematic two-building layout at ``t`` (fab rule, not SMT2020 data).
+
+    Building assignment is layout.EXAMPLE_TWO_BUILDINGS (FE in A, BE in
+    B); states, queues and utils are the replay's at ``t``. Leaner than
+    tools_view: per-tool state strings only, no timelines.
+    """
+    fab = rp.fab
+    buildings = family_buildings(fab, EXAMPLE_TWO_BUILDINGS)
+    waiting = families_with_batch_waiting(rp, t)
+    families = []
+    for fam, item in enumerate(fab.families):
+        queue_total, queue = ranked_queue(rp, fam, t, limit=3)
+        families.append(
+            {
+                "family": item.name,
+                "group": item.group,
+                "building": buildings[fam],
+                "batch": fam in rp.batch_families,
+                "util": round(family_util(rp, fam, t), 3),
+                "queue": queue_total,
+                "threshold": rp.threshold[fam],
+                "pileup": queue_total > rp.threshold[fam],
+                "queue_top": queue,
+                "states": [
+                    tool_state(rp, tool, t, fam in waiting)["state"]
+                    for tool in range(item.tool0, item.tool0 + item.tools)
+                ],
+            }
+        )
+    return {
+        "t": t,
+        "layout": EXAMPLE_TWO_BUILDINGS.name,
+        "cross_building_min": EXAMPLE_TWO_BUILDINGS.cross_building_sec / 60.0,
+        "families": families,
     }
 
 

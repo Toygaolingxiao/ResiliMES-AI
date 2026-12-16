@@ -7,7 +7,7 @@
   "use strict";
 
   const HORIZON = 172800;
-  const TABS = ["overview", "tools", "flow", "lots", "batches", "events", "kpis"];
+  const TABS = ["overview", "tools", "layout", "flow", "lots", "batches", "events", "kpis"];
   const BOOKS = ["base", "litho_down", "hot_lot", "pm_avoid"];
   // Filled from chart tokens (fab-*/class-*/risk-*/done). Original hues preserved 1:1.
   const STATE_COLOR = {};
@@ -454,8 +454,7 @@
         onchange: (event) => { S.family = event.target.value || null; render(); },
       }, el("option", { value: "" }, c.tl.allFamilies), names.map((n) => el("option", { value: n, selected: S.family === n }, n))));
     }
-    const legend = el("div", { class: "fx-legend" }, ["run", "setup", "batch_wait", "idle", "pm", "down"].map((k) =>
-      el("span", {}, el("i", { style: `background:${STATE_COLOR[k]}` }), c.states[k])));
+    const legend = stateLegend();
     const list = fams.length ? fams.map((f) => familyCard(f, data.window)) : [empty(c.none)];
     return [el("div", { class: "fx-filterbar" }, chips, select), legend, ...list];
   }
@@ -789,7 +788,75 @@
     return [el("p", { class: "fx-note block", text: c.note }), el("div", { class: "fx-grid two-one" }, card(C().tabs.kpis, null, table), el("div", { class: "fx-side" }, activity, cls, load))];
   }
 
-  const VIEWS = { overview: viewOverview, tools: viewTools, flow: viewFlow, lots: viewLots, batches: viewBatches, events: viewEvents, kpis: viewKpis };
+
+  function stateLegend() {
+    const c = C();
+    return el("div", { class: "fx-legend" }, ["run", "setup", "batch_wait", "idle", "pm", "down"].map((k) =>
+      el("span", {}, el("i", { style: `background:${STATE_COLOR[k]}` }), c.states[k])));
+  }
+
+  // ---------- layout ----------
+  async function viewLayout() {
+    const c = C();
+    const data = await api("layout", { t: S.t });
+    const legend = stateLegend();
+    const buildings = ["A", "B"].map((building) => {
+      const fams = data.families.filter((f) => f.building === building);
+      const groups = [...new Set(fams.map((f) => f.group))].sort();
+      const bays = groups.map((group) => layoutBay(group, fams.filter((f) => f.group === group)));
+      const tools = fams.reduce((n, f) => n + f.states.length, 0);
+      return el("section", { class: "fx-building" },
+        el("header", { class: "fx-building-head" },
+          el("h3", { text: building === "A" ? c.ly.buildingA : c.ly.buildingB }),
+          el("span", { class: "fx-note", text: fill(c.ly.bayTools, { fams: fams.length, tools }) })),
+        el("div", { class: "fx-bays" }, bays));
+    });
+    return [el("p", { class: "fx-note block", text: fill(c.ly.note, { min: data.cross_building_min }) }),
+      legend, el("div", { class: "fx-buildings" }, buildings)];
+  }
+  function layoutBay(group, fams) {
+    const c = C();
+    const tools = fams.reduce((n, f) => n + f.states.length, 0);
+    const busy = fams.reduce((n, f) => n + f.states.filter((st) => st === "run" || st === "setup").length, 0);
+    const head = el("header", { class: "fx-bay-head", tabindex: "0" },
+      el("strong", { text: group }),
+      el("span", { class: "fx-note", text: fill(c.ly.bayTools, { fams: fams.length, tools }) }));
+    if (typeof bindTip === "function") {
+      bindTip(head, `${group}\n` + fill(c.ly.bayTip, {
+        tools, util: pct(tools ? busy / tools : 0),
+        q: fams.reduce((n, f) => n + f.queue, 0),
+        pile: fams.filter((f) => f.pileup).length,
+      }));
+    }
+    const sorted = [...fams].sort((a, b) => b.states.length - a.states.length);
+    return el("section", { class: `fx-bay ${group === "Delay_32" ? "delay" : ""}` }, head,
+      group === "Delay_32" ? el("p", { class: "fx-note", text: c.ly.delay }) : null,
+      el("div", { class: "fx-famgrid" }, sorted.map((f) => layoutFamily(f))));
+  }
+  function layoutFamily(f) {
+    const c = C();
+    const counts = {};
+    for (const st of f.states) counts[st] = (counts[st] || 0) + 1;
+    const node = el("div", { class: `fx-fambox ${f.pileup ? "pile" : ""}`, tabindex: "0" },
+      el("div", { class: "fx-fambox-head" },
+        el("strong", { text: f.family }),
+        el("span", { text: String(f.states.length) })),
+      el("div", { class: "fx-cells" },
+        f.states.map((st) => el("i", { class: `st-${st}` }))));
+    if (typeof bindTip === "function") {
+      const lines = [`${f.family} · ${f.group} · ${f.building}`,
+        ["run", "setup", "batch_wait", "idle", "pm", "down"]
+          .filter((k) => counts[k]).map((k) => `${c.states[k]} ${counts[k]}`).join(" · "),
+        `${c.ov.util} ${pct(f.util)} · ${fill(c.ly.tipQueue, { q: f.queue, limit: f.threshold })}${f.pileup ? ` · ${c.tl.pileup}` : ""}`];
+      if (f.queue_top.length) {
+        lines.push(fill(c.ly.tipTop, { lots: f.queue_top.map((q) => q.lot).join(", ") }));
+      }
+      bindTip(node, lines.join("\n"));
+    }
+    return node;
+  }
+
+  const VIEWS = { overview: viewOverview, tools: viewTools, layout: viewLayout, flow: viewFlow, lots: viewLots, batches: viewBatches, events: viewEvents, kpis: viewKpis };
 
   refreshPalette();
   if (window.ResiliTheme) {

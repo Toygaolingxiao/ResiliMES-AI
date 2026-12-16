@@ -60,6 +60,7 @@
           <nav class="app-filters" aria-label="workshop">
             <a href="/workshop?tab=overview" data-fab="overview" data-i18n="fab.tabs.overview"></a>
             <a href="/workshop?tab=tools" data-fab="tools" data-i18n="fab.tabs.tools"></a>
+            <a href="/workshop?tab=layout" data-fab="layout" data-i18n="fab.tabs.layout"></a>
             <a href="/workshop?tab=flow" data-fab="flow" data-i18n="fab.tabs.flow"></a>
             <a href="/workshop?tab=lots" data-fab="lots" data-i18n="fab.tabs.lots"></a>
             <a href="/workshop?tab=batches" data-fab="batches" data-i18n="fab.tabs.batches"></a>
@@ -88,7 +89,7 @@
     <script src="/assets/workshop/overview/overview.js"></script>
     <script>
       ResiliBoot.ready.then(() => {
-        const allowed = ["overview", "tools", "flow", "lots", "batches", "events", "kpis"];
+        const allowed = ["overview", "tools", "layout", "flow", "lots", "batches", "events", "kpis"];
         const asked = new URLSearchParams(location.search).get("tab") || "overview";
         const name = allowed.includes(asked) ? asked : "overview";
         document.querySelectorAll("[data-fab]").forEach((link) => {

@@ -106,6 +106,29 @@ def test_tools_view_states_and_reasons(client: TestClient) -> None:
     assert [family["family"] for family in one["families"]] == ["Dielectric_BE_28"]
 
 
+def test_layout_covers_every_family_and_tool(client: TestClient) -> None:
+    body = get(client, "/api/fab/layout", t=T)
+    assert body["layout"] == "example_two_buildings"
+    assert body["cross_building_min"] == 15.0
+    families = body["families"]
+    assert len(families) == 106
+    assert sum(len(family["states"]) for family in families) == 1313
+    by_building = {"A": 0, "B": 0}
+    for family in families:
+        assert family["building"] in by_building
+        by_building[family["building"]] += 1
+        assert set(family["states"]) <= STATES
+        assert len(family["queue_top"]) <= 3
+        # FE families in A, BE in B; untagged Implant/Delay_32 in A.
+        if "_FE_" in family["family"]:
+            assert family["building"] == "A"
+        elif "_BE_" in family["family"]:
+            assert family["building"] == "B"
+        else:
+            assert family["building"] == "A"
+    assert by_building == {"A": 70, "B": 36}
+
+
 def test_flow_covers_all_lots(client: TestClient) -> None:
     body = get(client, "/api/fab/flow", t=T)
     assert len(body["products"]) == 10

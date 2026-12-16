@@ -451,7 +451,8 @@
         "lots": "Lots",
         "batches": "Furnace batches",
         "events": "Event log",
-        "kpis": "Daily KPIs"
+        "kpis": "Daily KPIs",
+        "layout": "Layout"
       },
       "source": "Public industry benchmark (SMT2020)",
       "sourceLine": "{lots} lots · {tools} tools · {families} tool families · {routes} routes · 48 h simulated, seed {seed}",
@@ -713,6 +714,16 @@
         },
         "load": "Load by area",
         "classWait": "Mean queue per step by class"
+      },
+      "ly": {
+        "buildingA": "Building A · front end (FE)",
+        "buildingB": "Building B · back end (BE)",
+        "note": "Schematic placement (fab rule example, not SMT2020 data): FE families in Building A, BE in Building B, untagged Implant/Delay_32 in A. Cross-building move {min} min. Cell = one tool, coloured by state at the selected time.",
+        "bayTools": "{fams} families · {tools} tools",
+        "delay": "Delay station (not a process tool)",
+        "tipQueue": "Queue {q} / limit {limit}",
+        "tipTop": "Waiting: {lots}",
+        "bayTip": "{tools} tools · busy {util} · queue {q} · {pile} piled-up families"
       },
       "whatifOpen": "Open this what-if in the fab views",
       "dayShort": "D{d}"
@@ -1747,7 +1758,8 @@
         "lots": "批次",
         "batches": "炉管批次",
         "events": "事件记录",
-        "kpis": "每日指标"
+        "kpis": "每日指标",
+        "layout": "工厂布局"
       },
       "source": "公开行业基准（SMT2020）",
       "sourceLine": "{lots} 个批次 · {tools} 台设备 · {families} 个设备族 · {routes} 条工艺路线 · 模拟 48 小时，种子 {seed}",
@@ -2009,6 +2021,16 @@
         },
         "load": "各工艺区负荷",
         "classWait": "各等级每步平均排队"
+      },
+      "ly": {
+        "buildingA": "A 楼 · 前段 (FE)",
+        "buildingB": "B 楼 · 后段 (BE)",
+        "note": "示意摆放（fab rule 示例，不是 SMT2020 数据）：FE family 在 A 楼、BE 在 B 楼、无标记的 Implant/Delay_32 在 A 楼。跨楼搬运 {min} 分钟。每格一台机台，颜色为所选时刻的状态。",
+        "bayTools": "{fams} 个 family · {tools} 台",
+        "delay": "延迟站（非加工机台）",
+        "tipQueue": "队列 {q} / 上限 {limit}",
+        "tipTop": "等待中：{lots}",
+        "bayTip": "{tools} 台 · 稼动 {util} · 队列 {q} · {pile} 个 family 堆积"
       },
       "whatifOpen": "在工厂视图中打开这个假设",
       "dayShort": "第{d}天"
@@ -3043,7 +3065,8 @@
         "lots": "ロット",
         "batches": "炉バッチ",
         "events": "イベント記録",
-        "kpis": "日次指標"
+        "kpis": "日次指標",
+        "layout": "工場レイアウト"
       },
       "source": "公開業界ベンチマーク（SMT2020）",
       "sourceLine": "{lots} ロット · {tools} 台 · {families} 装置ファミリー · {routes} ルート · 48 時間シミュレーション、シード {seed}",
@@ -3305,6 +3328,16 @@
         },
         "load": "工程エリア別の負荷",
         "classWait": "区分別のステップあたり平均待ち"
+      },
+      "ly": {
+        "buildingA": "A棟 · 前工程 (FE)",
+        "buildingB": "B棟 · 後工程 (BE)",
+        "note": "模式配置（fab rule の例であり SMT2020 データではない）：FE family は A棟、BE は B棟、無印の Implant/Delay_32 は A棟。棟間搬送 {min} 分。1マス=1台、色は選択時刻の状態。",
+        "bayTools": "{fams} families · {tools} 台",
+        "delay": "遅延ステーション（加工装置ではない）",
+        "tipQueue": "待ち {q} / 上限 {limit}",
+        "tipTop": "待ちロット：{lots}",
+        "bayTip": "{tools} 台 · 稼働 {util} · 待ち {q} · 山積み {pile} families"
       },
       "whatifOpen": "この試算を工場ビューで開く",
       "dayShort": "{d}日目"
