@@ -279,31 +279,42 @@ tools mean any one may be chosen」）与真实语义不符，迁移时按真实
 
 ```python
 class Mechanism(StrEnum):
-    M01_ELIGIBILITY; M02_TIME_WINDOW; M03_ROUTE_STACK
-    M04_CUMULATIVE;  M05_TOOL_STATE;  M06_INSTRUCTION
-    M07_DEDICATION;  M08_SYNC;        M09_TIME_LAG
-    M10_AUX_RESOURCE; M11_TRANSFER;   M12_SOFT_PRIORITY
+    M01_ELIGIBILITY
+    M02_TIME_WINDOW
+    M03_ROUTE_STACK
+    M04_CUMULATIVE
+    M05_TOOL_STATE
+    M06_INSTRUCTION
+    M07_DEDICATION
+    M08_SYNC
+    M09_TIME_LAG
+    M10_AUX_RESOURCE
+    M11_TRANSFER
+    M12_SOFT_PRIORITY
+
 
 class SourceLayer(StrEnum):
-    STANDARD        # 教科书/求解器标准
-    SEMI_GENERIC    # 半导体通用
-    SITE_CONFIG      # 站点配置（站点客制规则）
+    STANDARD  # 教科书/求解器标准
+    SEMI_GENERIC  # 半导体通用
+    SITE_CONFIG  # 站点配置（站点客制规则）
+
 
 class ConstraintRow(BaseModel):
-    id: str                      # 稳定 id，如 "qtime.zone_a"
+    id: str  # 稳定 id，如 "qtime.zone_a"
     mechanism: Mechanism
-    name: str                    # 泛化命名，不含工艺/产品指纹
+    name: str  # 泛化命名，不含工艺/产品指纹
     source_layer: SourceLayer
     hardness: Literal["hard", "soft"]
-    enabled: bool                # 开关，语义见下
-    params: dict                 # 按 mechanism 的参数 schema 校验
-    scope: Scope                 # 作用范围：fab/area/family/flow/step 集合
+    enabled: bool  # 开关，语义见下
+    params: dict  # 按 mechanism 的参数 schema 校验
+    scope: Scope  # 作用范围：fab/area/family/flow/step 集合
     data_source: Literal["mes", "master", "upstream", "config"]
-    legacy_ids: list[str]        # 旧 C 编号，可空（新约束）
-    version: int                 # 行版本，变更递增
+    legacy_ids: list[str]  # 旧 C 编号，可空（新约束）
+    version: int  # 行版本，变更递增
     # M01 来源专用
     priority: int = 0
     mode: Literal["intersect", "override"] = "intersect"
+
 
 class ConstraintTable(BaseModel):
     table_version: str

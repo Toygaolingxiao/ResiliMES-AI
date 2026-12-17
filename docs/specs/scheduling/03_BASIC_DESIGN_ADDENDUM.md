@@ -66,26 +66,37 @@ resilimes/scheduling/
 # constraints/protocol.py
 @dataclass(frozen=True)
 class CandidateAction:
-    members: tuple[LoadLotMember, ...]   # 合批多成员，单 lot 长度 1
-    tool_id: str; unit_id: str | None
+    members: tuple[LoadLotMember, ...]  # 合批多成员，单 lot 长度 1
+    tool_id: str
+    unit_id: str | None
     logical_recipe_id: str
-    starts_at_ms: int; ends_at_ms: int
+    starts_at_ms: int
+    ends_at_ms: int
+
 
 @dataclass(frozen=True)
 class Evidence:
-    row_id: str; mechanism: str; instance_id: str | None
-    expected: str; actual: str; legacy_ids: tuple[str, ...]
+    row_id: str
+    mechanism: str
+    instance_id: str | None
+    expected: str
+    actual: str
+    legacy_ids: tuple[str, ...]
+
 
 @dataclass(frozen=True)
 class Verdict:
     value: Literal["allowed", "denied", "unknown"]
-    evidence: tuple[Evidence, ...]        # 全部阻塞项，不只首个
+    evidence: tuple[Evidence, ...]  # 全部阻塞项，不只首个
     soft_penalties: tuple[SoftPenalty, ...]
+
 
 class ConstraintEngine(Protocol):
     def check(self, action: CandidateAction, state: StateView) -> Verdict: ...
-    def mask(self, actions: Sequence[CandidateAction],
-             state: StateView) -> MaskResult: ...   # denied/unknown 分维
+    def mask(
+        self, actions: Sequence[CandidateAction], state: StateView
+    ) -> MaskResult: ...  # denied/unknown 分维
+
 
 # state/transition.py
 class StateKernel(Protocol):
@@ -94,13 +105,16 @@ class StateKernel(Protocol):
     def snapshot(self, state: State) -> bytes: ...
     def restore(self, blob: bytes) -> State: ...
 
+
 # solvers/protocol.py（既有，签名不变）
 class Scheduler(Protocol):
     def schedule(self, inp: ScheduleInput, *, seed: int = 0) -> ScheduleOutput: ...
 
+
 # validation/
-def validate(inp: ScheduleInput, table: ConstraintTable,
-             out: ScheduleOutput) -> ValidationReport: ...
+def validate(
+    inp: ScheduleInput, table: ConstraintTable, out: ScheduleOutput
+) -> ValidationReport: ...
 ```
 
 注：既有第 3 册判定结果只带首个阻塞约束。补遗改为带全部阻塞证据
