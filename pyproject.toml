@@ -55,6 +55,8 @@ ignore = ["E501"]
 
 [tool.ruff.lint.per-file-ignores]
 "resilimes/agents/brief.py" = ["RUF001"]
+# The guard regex matches the Chinese header of GAP_INVENTORY.md verbatim.
+"tests/test_gap_inventory_doc.py" = ["RUF001"]
 
 [tool.ruff.lint.isort]
 known-first-party = ["resilimes", "agent"]
