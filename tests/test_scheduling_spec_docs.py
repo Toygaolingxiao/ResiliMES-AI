@@ -513,51 +513,122 @@ def test_cross_book_section_references_resolve() -> None:
 
 
 def test_table_header_pks_match_column_tables() -> None:
+    """Every PK declaration on sheets 01-17 must match its column table.
+
+    Candidate 37 residual: the previous guard only checked single-table
+    sheets (13 files) and silently skipped the multi-table sheets
+    07/10/13/14.  Declarations and column tables are paired in document
+    order within each sheet (07 declares both PKs in its header, before
+    either table).  For each pair: every declared PK column must have a
+    column row, and where the table carries a PK/FK column the marked
+    set must equal the declaration exactly.
+
+    Two tables have no PK/FK column at all (13 group_wip, 14
+    tool_nonprod_events) and one declaration has no column table (14
+    aux_resource_events, field list only); those three are pinned by
+    name below so a new unmarked table cannot slip in unnoticed, and
+    the field-list declaration must still name every PK column.
+    Compact sheets 18-23 declare no header PK and stay out of scope.
+    """
     tables_dir = SPEC_DIR / "02_system_spec" / "tables"
+    pk_hdr_rx = re.compile(r"^- \*\*\u4e3b\u952e\uff08PK\uff09\*\*\uff1a\s*(.*)$")
+    # (sheet, declaration index) -> why it cannot be fully checked.
+    no_pk_column = {
+        ("13_active_qtime_and_aux_cut.md", 2),
+        ("14_schedule_events.md", 1),
+    }
+    field_list_only = {("14_schedule_events.md", 2)}
     mismatches: list[str] = []
-    checked_files = 0
-    pk_hdr_rx = re.compile(r"^- \*\*主键\uff08PK\uff09\*\*\uff1a`?\(([^)`]+)\)`?")
+    declarations = 0
+    paired = 0
+    marked_checked = 0
     for path in sorted(tables_dir.glob("[0-9][0-9]_*.md")):
         if path.name == "00_TABLE_INDEX.md":
             continue
         lines = path.read_text(encoding="utf-8").splitlines()
-        # Check single-table specs (where header PK precedes ## 1. table).
-        hdr_matches = [
-            (i, pk_hdr_rx.match(line)) for i, line in enumerate(lines) if pk_hdr_rx.match(line)
-        ]
-        if len(hdr_matches) != 1:
-            continue
-        hdr_idx, match = hdr_matches[0]
-        assert match is not None
-        header_pks = {col.strip().strip("`") for col in match.group(1).split(",")}
-        # Find the first column table after hdr_idx.
-        table_pks: set[str] = set()
-        in_table = False
-        pk_col_idx: int | None = None
-        for line in lines[hdr_idx + 1 :]:
-            if line.startswith("## ") and in_table:
-                break
-            if line.startswith("| 物理列名 |"):
-                headers = [c.strip() for c in line.strip("|").split("|")]
-                pk_col_idx = next((idx for idx, h in enumerate(headers) if "PK" in h), None)
-                in_table = True
+        decls: list[set[str]] = []
+        for i, line in enumerate(lines):
+            match = pk_hdr_rx.match(line)
+            if not match:
                 continue
-            if in_table and line.startswith("| `") and pk_col_idx is not None:
+            tuples = re.findall(r"\(([^)]+)\)", match.group(1))
+            if tuples:
+                decls.append({c.strip().strip("`") for c in tuples[0].split(",")})
+            else:  # header lists one PK per indented bullet (sheet 07)
+                j = i + 1
+                while j < len(lines) and lines[j].startswith("  - "):
+                    bullet = re.findall(r"\(([^)]+)\)", lines[j])
+                    if bullet:
+                        decls.append({c.strip().strip("`") for c in bullet[0].split(",")})
+                    j += 1
+        if not decls:
+            continue
+        # Column tables in document order: (all columns, PK-marked or None).
+        tables: list[tuple[set[str], set[str] | None]] = []
+        columns: set[str] | None = None
+        marked: set[str] | None = None
+        pk_col_idx: int | None = None
+        for line in lines:
+            if line.startswith("| \u7269\u7406\u5217\u540d |"):
+                headers = [c.strip() for c in line.strip("|").split("|")]
+                pk_col_idx = next((k for k, h in enumerate(headers) if "PK" in h), None)
+                columns = set()
+                marked = set() if pk_col_idx is not None else None
+                tables.append((columns, marked))
+                continue
+            if columns is not None and line.startswith("| `"):
                 cells = [c.strip() for c in line.strip("|").split("|")]
-                if pk_col_idx < len(cells) and re.search(r"\bPK\b", cells[pk_col_idx]):
-                    col_match = re.search(r"`([a-z0-9_]+)`", cells[0])
-                    if col_match:
-                        table_pks.add(col_match.group(1))
-        if table_pks:
-            checked_files += 1
-        if table_pks and header_pks != table_pks:
-            mismatches.append(
-                f"{path.name}: header={sorted(header_pks)} vs table={sorted(table_pks)}"
-            )
-    # Denominator pin: multi-table sheets (07/10/13/14) and the compact
-    # sheets (18-22, no PK column to compare) are currently skipped; the
-    # effective coverage must not silently shrink below today's 13 files.
-    assert checked_files >= 13, f"PK header checks effective on {checked_files} files"
+                col_match = re.search(r"`([a-z0-9_]+)`", cells[0])
+                if not col_match:
+                    continue
+                columns.add(col_match.group(1))
+                if (
+                    marked is not None
+                    and pk_col_idx is not None
+                    and pk_col_idx < len(cells)
+                    and re.search(r"\bPK\b", cells[pk_col_idx])
+                ):
+                    marked.add(col_match.group(1))
+            elif line.startswith("## "):
+                columns = None
+                marked = None
+                pk_col_idx = None
+        declarations += len(decls)
+        table_iter = iter(tables)
+        for idx, header_pks in enumerate(decls):
+            key = (path.name, idx)
+            if key in field_list_only:
+                text = "\n".join(lines)
+                missing = {c for c in header_pks if f"`{c}`" not in text}
+                if missing:
+                    mismatches.append(f"{path.name}[{idx}]: field list misses {sorted(missing)}")
+                continue
+            pair = next(table_iter, None)
+            if pair is None:
+                mismatches.append(f"{path.name}[{idx}]: PK declaration has no column table")
+                continue
+            paired += 1
+            columns, marked = pair
+            missing_rows = header_pks - columns
+            if missing_rows:
+                mismatches.append(
+                    f"{path.name}[{idx}]: PK columns without a column row: {sorted(missing_rows)}"
+                )
+            if marked is None:
+                if key not in no_pk_column:
+                    mismatches.append(f"{path.name}[{idx}]: table has no PK/FK column")
+            else:
+                marked_checked += 1
+                if header_pks != marked:
+                    mismatches.append(
+                        f"{path.name}[{idx}]: header={sorted(header_pks)} vs table={sorted(marked)}"
+                    )
+    # Denominator pins: coverage must not silently shrink.  23 PK
+    # declarations on sheets 01-17, 22 paired with a column table,
+    # 20 of those carrying a PK/FK column that is checked exactly.
+    assert declarations == 23, f"PK declarations found: {declarations}"
+    assert paired == 22, f"PK declarations paired with a table: {paired}"
+    assert marked_checked == 20, f"PK/FK-marked tables checked: {marked_checked}"
     assert not mismatches, f"Header PK vs column-table PK mismatches: {mismatches}"
 
 
