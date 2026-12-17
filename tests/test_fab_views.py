@@ -129,6 +129,42 @@ def test_layout_covers_every_family_and_tool(client: TestClient) -> None:
     assert by_building == {"A": 70, "B": 36}
 
 
+def test_layout_numbers_match_tools_view(client: TestClient) -> None:
+    """Layout is a schematic placement over the same replay numbers.
+
+    The placement rule is the example two-building rule; whether the
+    cross-building move governed this book depends on the fab-layout
+    switch at run time, so the response must say ``schematic`` rather
+    than imply the buildings drove the recorded transport. The family
+    numbers themselves must agree with the tools view at the same t:
+    same util (past-4h occupancy), queue, threshold and pileup.
+    """
+    body = get(client, "/api/fab/layout", t=T)
+    assert body["schematic"] is True
+    families = body["families"]
+    assert len({family["family"] for family in families}) == len(families)
+    bays = {(family["building"], family["group"]) for family in families}
+    assert len(bays) == 21
+    for family in families:
+        assert family["pileup"] is (family["queue"] > family["threshold"])
+        assert 0.0 <= family["util"] <= 1.0
+        for row in family["queue_top"]:
+            assert row["lot"]
+    tools = get(client, "/api/fab/tools", t=T)
+    by_name = {family["family"]: family for family in tools["families"]}
+    # Every family the tools view returns must carry the same numbers
+    # the layout tab shows for it at the same t.
+    assert by_name
+    layout_by_name = {family["family"]: family for family in families}
+    for name, row in by_name.items():
+        shown = layout_by_name[name]
+        assert shown["util"] == row["util"]
+        assert shown["queue"] == row["queue"]
+        assert shown["threshold"] == row["threshold"]
+        assert shown["pileup"] is row["pileup"]
+        assert len(shown["states"]) == len(row["tools"])
+
+
 def test_flow_covers_all_lots(client: TestClient) -> None:
     body = get(client, "/api/fab/flow", t=T)
     assert len(body["products"]) == 10

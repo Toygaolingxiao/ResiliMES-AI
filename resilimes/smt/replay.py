@@ -1219,6 +1219,12 @@ def layout_view(rp: Replay, t: float) -> dict[str, Any]:
     Building assignment is layout.EXAMPLE_TWO_BUILDINGS (FE in A, BE in
     B); states, queues and utils are the replay's at ``t``. Leaner than
     tools_view: per-tool state strings only, no timelines.
+
+    The placement is schematic: it is the example rule, and the
+    cross-building move time only governed this book's simulation when
+    the fab-layout switch was on for the run that produced it. The
+    response says so machine-readably (``schematic``) instead of
+    implying the displayed buildings drove the recorded transport.
     """
     fab = rp.fab
     buildings = family_buildings(fab, EXAMPLE_TWO_BUILDINGS)
@@ -1246,6 +1252,7 @@ def layout_view(rp: Replay, t: float) -> dict[str, Any]:
     return {
         "t": t,
         "layout": EXAMPLE_TWO_BUILDINGS.name,
+        "schematic": True,
         "cross_building_min": EXAMPLE_TWO_BUILDINGS.cross_building_sec / 60.0,
         "families": families,
     }
