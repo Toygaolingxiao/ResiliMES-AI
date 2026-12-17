@@ -1,7 +1,7 @@
 {
   "$schema_note": "Wave 0 guard-list ratchet for #121 / #119. CI fails if a listed test node or doc heading disappears without this file also changing in the same PR. Additive only: removing an entry requires an explicit #121 note.",
   "version": 1,
-  "updated": "2026-12-13",
+  "updated": "2026-12-17",
   "issue": 121,
   "wave": 0,
   "tests": [
@@ -250,6 +250,18 @@
       "file": "tests/test_ci_docs_fast_path.py",
       "node": "test_rename_of_code_to_markdown_is_not_docs_only",
       "why": "#217 follow-up — renaming code to .md or touching agent-instruction/KPI-claim markdown must not take the docs-only CI fast path"
+    },
+    {
+      "id": "gap-inventory-counts-match-body",
+      "file": "tests/test_gap_inventory_doc.py",
+      "node": "test_gap_inventory_counts_match_body",
+      "why": "Candidate 38 — GAP_INVENTORY header totals and overview table must equal a recount of the item tables (ids sequential, priority/class counts); guards snapshot-internal consistency only, not whether items are still open"
+    },
+    {
+      "id": "gap-inventory-relative-links-resolve",
+      "file": "tests/test_gap_inventory_doc.py",
+      "node": "test_gap_inventory_relative_links_resolve",
+      "why": "Candidate 38 — relative links in GAP_INVENTORY must resolve to existing paths"
     }
   ],
   "doc_headings": [
