@@ -53,6 +53,7 @@
 
 | 物理列名 | 中文名 | Parquet/Arrow 类型 | 运行态类型 | PK/FK | 可空 | 单位 / 值域 | 业务定义与排程用途 | 示例值 |
 |---|---|---|---|---|---|---|---|---|
+| `snapshot_id` | 断面版本号 | `id` | `str` | PK | 否 | `YYYYMMDDHHMMSS_mmm` | 关联本次断面 | `"20261214004000_000"` |
 | `aux_resource_id` | 物理资源副本 ID | `id` | `str` | PK, FK → `aux_resources` | 否 | 必须存在于 `aux_resources` | 如物理光罩副本 | `"RET-A28-L1-1"` |
 | `mounted_on_tool_id` | 当前挂载机台 | `id` | `str \| None` | FK → `tools` | 是 | `null` 表示在光罩柜（Stocker） | 判断同机复用是否免换装 | `"LITHO-02"` |
 | `location_id` | 当前所在位置 | `id` | `str \| None` | FK → `locations` | 是 | 可空 | 当前库位或机台位置 | `"LOC-F1-B03"` |
@@ -67,6 +68,7 @@
 
 | 物理列名 | 中文名 | Parquet/Arrow 类型 | 运行态类型 | 说明与精确公式 | 示例值 |
 |---|---|---|---|---|---|
+| `snapshot_id` | 断面版本号 | `id` | `str` | 关联本次断面 | `"20261214004000_000"` |
 | `tool_group_id` | 机群编号 | `id` | `str` | 对应 `tools.tool_group_id` | `"Litho_BE_1"` |
 | `up_tool_count` | 在线可用机台数 | `int32` | `int` | `e10_state ∈ {PRD, SBY}` 的机台数（为 `0` 时标记全宕机群，不进入 CP-SAT Top-K） | `12` |
 | `waiting_lots` / `in_transit_lots` / `in_process_lots` | 排队/在途/在制批次数 | `int32` | `int` | 实时分状态在制计数（供 `downstream_starvation` 与 DRL 特征使用） | `28 / 4 / 11` |
