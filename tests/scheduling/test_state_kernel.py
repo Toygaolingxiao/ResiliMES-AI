@@ -13,6 +13,7 @@ from resilimes.scheduling.state import (
     QTimeCoreState,
     SchedulingState,
     SimEvent,
+    StateWorkspace,
     ToolCoreState,
     advance_until,
     apply_action,
@@ -160,3 +161,78 @@ def test_invariant_violation_raises_immediately() -> None:
     )
     with pytest.raises(InvariantViolationError, match="Inv2"):
         bad.check_invariants()
+
+
+def test_workspace_matches_pure_kernel_bit_for_bit_and_scales_to_fab_size() -> None:
+    st0 = _initial_state()
+    action = CandidateAction(
+        members=(LoadLotMember("L1", "S1", 0, 1),),
+        tool_id="T1",
+        unit_id="MAIN",
+        logical_recipe_id="RCP-A",
+        starts_at_ms=1_000,
+        ends_at_ms=4_000,
+        family_id="F1",
+    )
+    down_start = SimEvent(moment_ms=2_000, seq=10, kind=EventKind.DOWN_START, slot="T1", gen=0)
+    down_end = SimEvent(moment_ms=3_500, seq=11, kind=EventKind.DOWN_END, slot="T1", gen=0)
+
+    # Pure immutable kernel path
+    pure = apply_action(st0, action)
+    pure = SchedulingState(
+        clock_ms=pure.clock_ms,
+        seq=11,
+        lots=pure.lots,
+        tools=pure.tools,
+        families=pure.families,
+        heap=tuple(sorted((*pure.heap, down_start, down_end))),
+    )
+    pure_end, pure_evs = advance_until(pure, 10_000, rework_hold_ms=2_000)
+
+    # Indexed workspace path
+    ws = StateWorkspace.from_state(st0)
+    ws.apply(action)
+    ws.push_event(down_start)
+    ws.push_event(down_end)
+    ws_evs = ws.advance_until(10_000, rework_hold_ms=2_000)
+    ws_end = ws.to_state()
+
+    assert ws_evs == pure_evs
+    assert state_hash(ws_end) == state_hash(pure_end)
+    assert ws_end == pure_end
+
+    # Scale smoke: 2,000 lots + 1,000 tools, 1,000 dispatches + completions completes quickly.
+    n_lots = 2_000
+    n_tools = 1_000
+    big_lots = tuple(
+        LotCoreState(f"L{i}", f"F{i % 100}", "S1", 0, Lifecycle.WAITING) for i in range(n_lots)
+    )
+    big_tools = tuple(ToolCoreState(f"T{i}", f"F{i % 100}") for i in range(n_tools))
+    big_fams = tuple(
+        FamilyQueueState(
+            family_id=f"F{f}",
+            queue=tuple(f"L{i}" for i in range(f, n_lots, 100)),
+            depth=n_lots // 100,
+            idle_tools=tuple(f"T{i}" for i in range(f, n_tools, 100)),
+        )
+        for f in range(100)
+    )
+    big_ws = StateWorkspace.from_state(
+        SchedulingState(clock_ms=0, seq=0, lots=big_lots, tools=big_tools, families=big_fams)
+    )
+    for i in range(n_tools):
+        big_ws.apply(
+            CandidateAction(
+                members=(LoadLotMember(f"L{i}", "S1", 0, 1),),
+                tool_id=f"T{i}",
+                unit_id="MAIN",
+                logical_recipe_id="RCP-A",
+                starts_at_ms=100,
+                ends_at_ms=1_000,
+                family_id=f"F{i % 100}",
+            )
+        )
+    done_evs = big_ws.advance_until(2_000)
+    assert len(done_evs) == n_tools
+    final = big_ws.to_state(verify_invariants=True)
+    assert sum(1 for lot in final.lots if lot.lifecycle == Lifecycle.FINISHED) == n_tools

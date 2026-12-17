@@ -13,6 +13,7 @@ from .model import (
 )
 from .snapshot import restore_state, snapshot_state, state_hash
 from .transition import advance_until, apply_action
+from .workspace import StateWorkspace
 
 __all__ = [
     "EventKind",
@@ -22,6 +23,7 @@ __all__ = [
     "QTimeCoreState",
     "SchedulingState",
     "SimEvent",
+    "StateWorkspace",
     "ToolCoreState",
     "advance_until",
     "apply_action",
