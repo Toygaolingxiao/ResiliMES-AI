@@ -1,6 +1,6 @@
 # 分表 12 · 批次实时动态断面（`lot_state_cut` 及 `catalog.py:lots` 映射）
 
-> **状态（2026-12-15）**：本规格已随 PR #215 合并进 `main`，契约版本为单一 `scheduling.io/v2`；23 份分表覆盖 `resilimes/schema/catalog.py` 的 41 个数据集（typed schema，#209），约束编号 C01–C33 与 `docs/design/CONSTRAINT_SEMANTICS.md`（33 类约束语义，#208）一致。本文件是契约层规格，不表示引擎已逐类实现 33 类约束，也不表示 typed schema 已配线到生产消费者；实现状态以 Issue #211 为准。
+> **状态（2026-12-15）**：本规格已随 PR #215 合并进 `main`，契约版本为单一 `scheduling.io/v2`；23 份分表覆盖 `resilimes/schema/catalog.py` 的 41 个数据集（typed schema，#209），约束语义以 `docs/design/CONSTRAINT_MECHANISMS.md`（12 机制 + 约束表）为准，旧 33 类编号只作 legacy 追溯。本文件是契约层规格，不表示引擎已逐行实现约束表，也不表示 typed schema 已配线到生产消费者；实现状态以 Issue #211 为准。
 
 - **表名 / 对象**：`ScheduleInput.fab_cut.lot_states`（由持久化交换表 `catalog.py:lots` 结合实时状态裁定生成；归档时可导出为 `lot_state_cut.parquet`）
 - **类别**：动态断面（每次排程由 `CutBuilder` 生成；只含当前物理态、正交返工属性、前道执行记录与三级物理位置，后续 24h–72h 工艺步骤由排程器按需查共享 `route_steps.parquet` 缓存）
@@ -14,13 +14,13 @@
 | 物理列名 | 中文名 | Parquet/Arrow 类型 | 运行态类型 | PK/FK | 可空 | 单位 / 值域 | 业务定义与排程用途 | 示例值 |
 |---|---|---|---|---|---|---|---|---|
 | `snapshot_id` | 断面版本号 | `id` | `str` | PK | 否 | `YYYYMMDDHHMMSS_mmm` | 关联本次排程断面 | `"20261214004000_000"` |
-| `lot_id` | 批次编号 | `id` | `str` | PK | 否 | 全厂唯一字符串 | 活跃在制批次 ID（终态批次已在第 3 步按 `C11` 剔除） | `"LOT-1001"` |
+| `lot_id` | 批次编号 | `id` | `str` | PK | 否 | 全厂唯一字符串 | 活跃在制批次 ID（终态批次已在第 3 步按 M01 `eligibility.lot_lifecycle` 剔除） | `"LOT-1001"` |
 | `product_id` | 产品编号 | `id` | `str` | FK → `route_steps` | 否 | 非空字符串 | 查路线与工时矩阵主键 | `"PROD-A28"` |
 | `route_id` | 工艺路线编号 | `id` | `str` | FK → `route_steps` | 否 | 非空字符串 | 当前所处工艺路线（主路线/返工路线/分支路线） | `"ROUTE-A28-MAIN"` |
 | `wafer_count` | 批次片数 | `int32` | `int` | — | 否 | `>= 1`（常见 1–25） | 查 `process_time_matrix` 与合批片数上限 `max_batch_wafers` | `25` |
 | `carrier_id` | 载具（FOUP）编号 | `id` | `str \| None` | — | 是 | 物理载具 ID（对应 `schedule_events.cast_id`） | 300mm 物理搬运与装入 Load Port 的最小实体，供 P3/MCS 绑定端口与 Stocker 占库统计 | `"FOUP-A1024"` |
 | `carrier_type` | 载具（FOUP）类型 | `id` | `str \| None` | — | 是 | 如 `"FOUP_STD" \| "FOUP_CU" \| "FOUP_FRONT"` | 与 `tool_ports.allowed_carrier_types` 核对端口兼容性（防金属/非金属交叉污染） | `"FOUP_STD"` |
-| `sub_lot_type` | 批次子类型 | `id` | `str` | — | 否 | `"PROD" \| "ENG" \| "DM" \| "PILOT"` | 区分量产片、工程片、调机片（`DM`）与先导片（`PILOT`），参与 `C15` 禁用匹配 | `"PROD"` |
+| `sub_lot_type` | 批次子类型 | `id` | `str` | — | 否 | `"PROD" \| "ENG" \| "DM" \| "PILOT"` | 区分量产片、工程片、调机片（`DM`）与先导片（`PILOT`），参与 M01 `eligibility.inhibit` 禁用匹配 | `"PROD"` |
 | `order_class` | 订单等级 | `id` | `str` | — | 否 | `"VIP" \| "HOT" \| "NORMAL"` 等 | 业务优先级别 | `"HOT"` |
 | `priority_tier` | 优先度层级 | `int32` | `int` | — | 否 | `0=VIP, 1=HOT, 2=NORMAL` | 数值化层级，与 P4 `PriorityView` 一致 | `1` |
 | `lifecycle` | 批次物理四态（互斥） | `id` | `str` | — | 否 | `"IN_PROCESS" \| "IN_TRANSIT" \| "WAITING" \| "HELD"` | 纯物理执行态（见第 1 册 §1.2）；返工作为正交属性表达，不与物理态互斥 | `"WAITING"` |
@@ -42,15 +42,15 @@
 | `location_id` | 当前精确位置编码 | `id` | `str` | FK → `locations` | 否 | 非空字符串 | Stocker/Port 编码，查 `transfer_routes` 的 `source_location_id` | `"LOC-F1-B02"` |
 | `hold_status` | 挂起状态码 | `id` | `str \| None` | — | 是 | `lifecycle == "HELD"` 必填 | 如 `"ENG_HOLD" \| "QTIME_HOLD" \| "REWORK_HOLD" \| "MANUAL_HOLD"` | `null` |
 | `hold_reason` | 挂起原因说明 | `utf8` | `str \| None` | — | 是 | 可空 | 供 P5 解释展示 | `null` |
-| `hold_release_at_ms` | 预计解挂时刻 | `int64` | `int \| None` | — | 是 | `>= as_of_ms` 或 `null` | `v1` 启用 `C13` 定时解挂：`lifecycle == "HELD"` 且 `hold_release_at_ms < as_of_ms + horizon_ms` 时保留为可排对象，设 `earliest_ready_at_ms = max(as_of_ms, hold_release_at_ms)`；为 `null` 或 `>= as_of_ms + horizon_ms` 时按 `EXCL_CUT_HELD` 移出可排集合 | `null` |
+| `hold_release_at_ms` | 预计解挂时刻 | `int64` | `int \| None` | — | 是 | `>= as_of_ms` 或 `null` | `v1` 启用 M02 `window.hold` 定时解挂：`lifecycle == "HELD"` 且 `hold_release_at_ms < as_of_ms + horizon_ms` 时保留为可排对象，设 `earliest_ready_at_ms = max(as_of_ms, hold_release_at_ms)`；为 `null` 或 `>= as_of_ms + horizon_ms` 时按 `EXCL_CUT_HELD` 移出可排集合 | `null` |
 | `is_in_rework` | 是否处于返工态（正交属性） | `bool` | `bool` | — | 否 | `true / false` | 标记该批次当前处于返工路线或故障中断重做中（可与任意物理 `lifecycle` 组合） | `false` |
 | `rework_count` | 已返工次数 | `int32` | `int` | — | 否 | `0 <= rework_count <= rework_limit` | 防止无限返工循环 | `0` |
 | `rework_limit` | 允许返工上限 | `int32` | `int` | — | 否 | `>= 0` | 路线/产品允许的最大返工次数 | `2` |
-| `flow_stack` | 返工 / 分支栈帧（`C03 / C30`） | `list<struct>` | `tuple[FlowFrame, ...]` | — | 否 | 主路线为空 `[]` | 记录 `(kind ∈ {"rework","branch"}, entry_route_id, entry_step_id, return_step_id)` | `[]` |
-| `pilot_flag` | 是否先导片 | `bool` | `bool` | — | 否 | `true / false` | 标记 Pilot Lot（对应 `C25` 扩展） | `false` |
+| `flow_stack` | 返工 / 分支栈帧（`M03 `route.branch_return` / M03 `route.rework_return``） | `list<struct>` | `tuple[FlowFrame, ...]` | — | 否 | 主路线为空 `[]` | 记录 `(kind ∈ {"rework","branch"}, entry_route_id, entry_step_id, return_step_id)` | `[]` |
+| `pilot_flag` | 是否先导片 | `bool` | `bool` | — | 否 | `true / false` | 标记 Pilot Lot（对应 M04 `capacity.segment_block` 扩展） | `false` |
 | `pilot_segment_id` | 先导段 ID | `id` | `str \| None` | — | 是 | `pilot_flag == true` 可填 | 关联 Pilot 阻塞段 | `null` |
-| `pilot_start_tool_id` | 先导片起始机台（`v1` 吸收） | `id` | `str \| None` | — | 是 | 可空 | 吸收 `catalog.py:lots` 字段，供 `C12 / C25` 使用 | `null` |
-| `remembered_tools` | 专用机台记忆映射 | `map<id, id>` | `dict[str, str]` | — | 否 | 可为空 `{}` | `{dedication_group_id: tool_id}`，对应 `C04` 号机记忆 | `{"DED-LITHO-L1": "LITHO-02"}` |
+| `pilot_start_tool_id` | 先导片起始机台（`v1` 吸收） | `id` | `str \| None` | — | 是 | 可空 | 吸收 `catalog.py:lots` 字段，供 `M01 `eligibility.location.*` / M04 `capacity.segment_block`` 使用 | `null` |
+| `remembered_tools` | 专用机台记忆映射 | `map<id, id>` | `dict[str, str]` | — | 否 | 可为空 `{}` | `{dedication_group_id: tool_id}`，对应 M07 `dedication.linked_steps` 号机记忆 | `{"DED-LITHO-L1": "LITHO-02"}` |
 
 ---
 
@@ -61,7 +61,7 @@
 | `catalog.py:lots` 列名 | 裁定去向与转换规则 |
 |---|---|
 | `snapshot_id`, `lot_id`, `product_id`, `route_id`, `current_step_id`, `sub_lot_type`, `location_id`, `hold_status`, `pass_count`, `pilot_flag`, `pilot_segment_id`, `pilot_start_tool_id` | 直接映射到 `LotStateCut` 同名字段（`pass_count` 为 `null` 时按 `1` 裁定） |
-| `finished_state` | 属于终态词表（如 `FINISHED / SHIPPED / BANKED`）时按 `C11` 剔除，不进入 `lot_states` |
+| `finished_state` | 属于终态词表（如 `FINISHED / SHIPPED / BANKED`）时按 M01 `eligibility.lot_lifecycle` 剔除，不进入 `lot_states` |
 | `process_state` + `hold_status` | 规范化映射为物理四态 `lifecycle`（`PROCESSING → IN_PROCESS`、`IN_TRANSPORT → IN_TRANSIT`、`WAITING → WAITING`、`ON_HOLD / hold_status 非空 → HELD`） |
 | `control_job_id` | 关联机台 `running_loads[].load_id` 并回填 `current_tool_id` |
 | `hold_release_at`, `process_started_at`, `due_at` | 由 UTC `timestamp_us` 相对 `epoch_utc` 换算为 `hold_release_at_ms`、`process_started_at_ms`、`due_at_ms` |

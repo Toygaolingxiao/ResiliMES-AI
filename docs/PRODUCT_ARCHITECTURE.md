@@ -1,5 +1,7 @@
 # 产品架构与可行性方案
 
+> **退役（2026-12-18）**：本文为历史归档，不再是现行基准。现行分层与 module 边界以 [`docs/specs/scheduling/03_BASIC_DESIGN_ADDENDUM.md`](specs/scheduling/03_BASIC_DESIGN_ADDENDUM.md) §8（BD-11..14）为准，约束语义以 [`docs/design/CONSTRAINT_MECHANISMS.md`](design/CONSTRAINT_MECHANISMS.md)（12 机制 + 约束表）为准；旧 33 类编号只作 legacy 追溯。本文内容与现行基准冲突时，以现行基准为准。
+
 本文讲 ResiliMES-AI 从比赛 demo 拆成几个产品之后，每个产品负责什么、彼此怎么接、和 SAP PP、MES 的边界在哪里，以及按两人团队的条件先做什么。初稿写完后，从三个视角各写了一份评审（fab 实务、软件架构、产品与商业），本文是按评审修改后的版本。评审要点和处理方式见文末附录。
 
 本文是计划，不是现状说明。现状以代码和 [ARCHITECTURE_LAYERS.md](ARCHITECTURE_LAYERS.md)、[HARD_QTIME.md](HARD_QTIME.md) 为准。文中引用的数字都来自仓库现有文档，没有为本文重跑。

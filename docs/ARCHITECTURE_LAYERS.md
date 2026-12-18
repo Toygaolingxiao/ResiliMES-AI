@@ -1,5 +1,7 @@
 # Architecture layers: planning, priority, scheduling, dispatching
 
+> **退役（2026-12-18）**：本文为历史归档，不再是现行基准。现行分层与 module 边界以 [`docs/specs/scheduling/03_BASIC_DESIGN_ADDENDUM.md`](specs/scheduling/03_BASIC_DESIGN_ADDENDUM.md) §8（BD-11..14）为准，约束语义以 [`docs/design/CONSTRAINT_MECHANISMS.md`](design/CONSTRAINT_MECHANISMS.md)（12 机制 + 约束表）为准；旧 33 类编号只作 legacy 追溯。本文三时间层与 baseline priority 的原始设计意图已由 BD-11..14 接收：plan 只出产品/订单级目标，priority 独立算 lot 优先度并接收人工调整，solve 消费优先度（plan→priority→solve 单向）。本文内容与现行基准冲突时，以现行基准为准。
+
 Status as of 2026-12-15. "Code today" / "Target" below describe the
 SMT2020 simulator layers. The external contract for these layers is
 [scheduling specification v2](specs/scheduling/) (`scheduling.io/v2`;

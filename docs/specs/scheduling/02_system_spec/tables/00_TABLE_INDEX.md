@@ -1,11 +1,11 @@
 # 排程全量分表项目定义书总索引（8 大业务域 · `v2` 为主并完整吸收 41 张 `catalog.py` 表）
 
-> **状态（2026-12-15）**：本规格已随 PR #215 合并进 `main`，契约版本为单一 `scheduling.io/v2`；23 份分表覆盖 `resilimes/schema/catalog.py` 的 41 个数据集（typed schema，#209），约束编号 C01–C33 与 `docs/design/CONSTRAINT_SEMANTICS.md`（33 类约束语义，#208）一致。本文件是契约层规格，不表示引擎已逐类实现 33 类约束，也不表示 typed schema 已配线到生产消费者；实现状态以 Issue #211 为准。
+> **状态（2026-12-15）**：本规格已随 PR #215 合并进 `main`，契约版本为单一 `scheduling.io/v2`；23 份分表覆盖 `resilimes/schema/catalog.py` 的 41 个数据集（typed schema，#209），约束语义以 `docs/design/CONSTRAINT_MECHANISMS.md`（12 机制 + 约束表）为准，旧 33 类编号只作 legacy 追溯。本文件是契约层规格，不表示引擎已逐行实现约束表，也不表示 typed schema 已配线到生产消费者；实现状态以 Issue #211 为准。
 
 - **所属规格**：`SCHED-SS-v2.3`（契约版本 `scheduling.io/v2`）/ 附属分表定义目录
 - **日期**：2026-12-14
 - **设计原则（全量蓝图、以 `v2` 为主吸收 `v1`、分期实现）**：
-  - **全量覆盖与向上吸收**：完整覆盖 `resilimes/schema/catalog.py` 全部 **41 张列式表（39 输入 + 2 输出）**，同时以 `schema/v2` 为主设计并零删减吸收 `v1` 必需列（含全部 `snapshot_id`、`source_row_hash`、`schedule_events` 25 列、`inhibit_rules` `C15` 4 列等），补齐 6 张 `v2` 扩展持久化表及运行态动态断面/输出/审计/反馈表。
+  - **全量覆盖与向上吸收**：完整覆盖 `resilimes/schema/catalog.py` 全部 **41 张列式表（39 输入 + 2 输出）**，同时以 `schema/v2` 为主设计并零删减吸收 `v1` 必需列（含全部 `snapshot_id`、`source_row_hash`、`schedule_events` 25 列、`inhibit_rules` M01 `eligibility.inhibit` 4 列等），补齐 6 张 `v2` 扩展持久化表及运行态动态断面/输出/审计/反馈表。
   - **编码分期启用**：标记 **`v1 Must`** 的表在阶段 3–7 底座中优先实现（足够跑通 24h 全厂排程与论文实验）；标记 **`v2 预留`** 的表仅保留 Schema、接口与空表兼容，后续按需开启。
 
 ---
@@ -56,7 +56,7 @@
 ## 域 G · 放行计划与实时动态断面（`lots` + 4 份动态断面）
 | 物理表名 / 内存对象 | 分表文档 | 实现期 | 说明 |
 |---|---|---|---|
-| `lot_releases` | [21_v2_location_rules_and_releases.md](./21_v2_location_rules_and_releases.md) | **`v1 Must`** | 投片/放行计划（`C18`） |
+| `lot_releases` | [21_v2_location_rules_and_releases.md](./21_v2_location_rules_and_releases.md) | **`v1 Must`** | 投片/放行计划（M02 `window.release`） |
 | `lots`（`v1` 输入表）→ `fab_cut.lot_states` | [12_lot_state_cut.md](./12_lot_state_cut.md) | **`v1 Must`** | 批次物理四态、正交返工、开工时刻、前道记录、FOUP、三级位置及 `lots(v1)` 映射 |
 | `fab_cut.tool_states` | [11_tool_state_cut.md](./11_tool_state_cut.md) | **`v1 Must`** | 设备 E10、多槽位在制、`SBY` 子单元历史、`port_states[]` |
 | `fab_cut.active_qtimes` / `aux_states` / `group_wip` | [13_active_qtime_and_aux_cut.md](./13_active_qtime_and_aux_cut.md) | **`v1 Must`** | 已开 Q-time（链式+嵌套）、光罩占用、折算合批与扣 PM 的机群负荷 |
@@ -82,7 +82,7 @@
    - `tool_recipe_capability` / `process_gas_capability`（升级主键纳入非空 `unit_id`，并新增资格/切气扩展列）；
    - `route_steps`（保留 `v1` 全部列含 `process_definition_id / machine_recipe_id / average_tact_s`，新增 `logical_recipe_id / required_gas_ids / batch_min_lots / batch_max_lots` 等）；
    - `process_time_matrix` / `setup_times`（保留 `v1` 全部列与枚举，无空主键，新增 `tool_group_id` 与 `*_ms` 列）；
-   - `inhibit_rules` / `inhibit_exceptions`（保留 `v1` 全部 `C15` 8 键型列，新增 `unit_id / logical_recipe_id / effective_from / effective_until / reason / approved_by`）；
+   - `inhibit_rules` / `inhibit_exceptions`（保留 `v1` 全部 M01 `eligibility.inhibit` 8 键型列，新增 `unit_id / logical_recipe_id / effective_from / effective_until / reason / approved_by`）；
    - `qtime_zones`（保留 `v1` `product_id / process_id`，新增 `rule_id / route_id / origin/target_step_id / limit_ms / anchor_mode / kind / parent_rule_id / chain_id / chain_index / hard`）；
    - `maintenance_windows`（保留 `v1` 全部列，新增 `instance_id / unit_id / kind / semantics_flag / is_movable / pm_description`）；
    - `transfer_routes` / `aux_resources`（保留 `v1` 全部列含 `resource_type / is_active`，新增 `transfer_duration_ms / home_location_id / mount_ms`）；

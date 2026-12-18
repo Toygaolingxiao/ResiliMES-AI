@@ -1,6 +1,6 @@
 # 分表 13 · 已开 Q-time 计时器、辅助资源与机群在制断面（`active_qtime_and_aux_cut`）
 
-> **状态（2026-12-15）**：本规格已随 PR #215 合并进 `main`，契约版本为单一 `scheduling.io/v2`；23 份分表覆盖 `resilimes/schema/catalog.py` 的 41 个数据集（typed schema，#209），约束编号 C01–C33 与 `docs/design/CONSTRAINT_SEMANTICS.md`（33 类约束语义，#208）一致。本文件是契约层规格，不表示引擎已逐类实现 33 类约束，也不表示 typed schema 已配线到生产消费者；实现状态以 Issue #211 为准。
+> **状态（2026-12-15）**：本规格已随 PR #215 合并进 `main`，契约版本为单一 `scheduling.io/v2`；23 份分表覆盖 `resilimes/schema/catalog.py` 的 41 个数据集（typed schema，#209），约束语义以 `docs/design/CONSTRAINT_MECHANISMS.md`（12 机制 + 约束表）为准，旧 33 类编号只作 legacy 追溯。本文件是契约层规格，不表示引擎已逐行实现约束表，也不表示 typed schema 已配线到生产消费者；实现状态以 Issue #211 为准。
 
 - **表名 / 对象**：`ScheduleInput.fab_cut.active_qtimes`、`aux_states`、`group_wip`
 - **类别**：动态断面（每次排程由 `CutBuilder` 生成；仅记录动态态，静态规则分别查 [08_qtime_zones.md](./08_qtime_zones.md) 与 [10_transfer_routes_and_aux.md](./10_transfer_routes_and_aux.md)）
