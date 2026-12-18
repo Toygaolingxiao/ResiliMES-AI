@@ -1,6 +1,6 @@
 # 分表 11 · 设备实时动态断面（`tool_state_cut`）
 
-> **状态（2026-12-15）**：本规格已随 PR #215 合并进 `main`，契约版本为单一 `scheduling.io/v2`；23 份分表覆盖 `resilimes/schema/catalog.py` 的 41 个数据集（typed schema，#209），约束编号 C01–C33 与 `docs/design/CONSTRAINT_SEMANTICS.md`（33 类约束语义，#208）一致。本文件是契约层规格，不表示引擎已逐类实现 33 类约束，也不表示 typed schema 已配线到生产消费者；实现状态以 Issue #211 为准。
+> **状态（2026-12-15）**：本规格已随 PR #215 合并进 `main`，契约版本为单一 `scheduling.io/v2`；23 份分表覆盖 `resilimes/schema/catalog.py` 的 41 个数据集（typed schema，#209），约束语义以 `docs/design/CONSTRAINT_MECHANISMS.md`（12 机制 + 约束表）为准，旧 33 类编号只作 legacy 追溯。本文件是契约层规格，不表示引擎已逐行实现约束表，也不表示 typed schema 已配线到生产消费者；实现状态以 Issue #211 为准。
 
 - **表名 / 对象**：`ScheduleInput.fab_cut.tool_states`（归档时可导出为 `tool_state_cut.parquet`）
 - **类别**：动态断面（每次 5 分钟周期或事件触发重排时由 `CutBuilder` 生成；仅包含会随时间变化的实时态，静态规格外键指向 [01_tools.md](./01_tools.md)）
@@ -22,7 +22,7 @@
 | `mounted_aux_resource_ids` | 当前已挂载辅助资源 | `list<id>` | `tuple[str, ...]` | FK → `aux_resources` | 否 | 长度 `<= tools.aux_inventory_capacity` | 决定同机台复用光罩是否免除 `mount_ms` 及核对挂载容量上限 | `["RET-A28-L1-1"]` |
 | `port_states` | 装卸口实时状态列表 | `list<struct>` | `tuple[PortState, ...]` | FK → `tool_ports` | 否 | 对应 `tool_ports` 各 `port_id` | 见 §4 子结构；供 P2 核算可用进料端口数、供 P3/MCS 挑空 Port 并置 `RESERVED` | `[{...}]` |
 | `unavailable_windows` | 窗口内不可用区间 | `list<struct>` | `tuple[UnavailableWindow, ...]` | — | 否 | 按 `starts_at_ms` 升序无重叠 | 合并后的 PM / `UDT` 修复 ETR / `ENG` / `NST` 半开区间 `[starts_at_ms, ends_at_ms)`，每条带 `instance_id`、`unit_id\|null`、`kind` 与 `semantics_flag` | `[{...}]` |
-| `cumulative_counters` | 累计计数器列表（预留） | `list<struct>` | `tuple[CounterState, ...]` | — | 否 | 可为空列表 `[]` | 预留给累计膜厚/片数保养（`C08`）：`(unit_id, counter_name, current_value, alert_threshold)` | `[]` |
+| `cumulative_counters` | 累计计数器列表（预留） | `list<struct>` | `tuple[CounterState, ...]` | — | 否 | 可为空列表 `[]` | 预留给累计膜厚/片数保养（M05 `tool_state.cumulative_pm`）：`(unit_id, counter_name, current_value, alert_threshold)` | `[]` |
 
 ---
 

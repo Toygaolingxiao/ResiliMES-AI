@@ -1,6 +1,6 @@
 # 分表 22 · 排程输出汇总、审计、出处与上行反馈 Schema（`ScheduleOutput` 伴随表 & `ScheduleFeedback`）
 
-> **状态（2026-12-15）**：本规格已随 PR #215 合并进 `main`，契约版本为单一 `scheduling.io/v2`；23 份分表覆盖 `resilimes/schema/catalog.py` 的 41 个数据集（typed schema，#209），约束编号 C01–C33 与 `docs/design/CONSTRAINT_SEMANTICS.md`（33 类约束语义，#208）一致。本文件是契约层规格，不表示引擎已逐类实现 33 类约束，也不表示 typed schema 已配线到生产消费者；实现状态以 Issue #211 为准。
+> **状态（2026-12-15）**：本规格已随 PR #215 合并进 `main`，契约版本为单一 `scheduling.io/v2`；23 份分表覆盖 `resilimes/schema/catalog.py` 的 41 个数据集（typed schema，#209），约束语义以 `docs/design/CONSTRAINT_MECHANISMS.md`（12 机制 + 约束表）为准，旧 33 类编号只作 legacy 追溯。本文件是契约层规格，不表示引擎已逐行实现约束表，也不表示 typed schema 已配线到生产消费者；实现状态以 Issue #211 为准。
 
 - **所属规格**：`SCHED-SS-v2.3`（契约版本 `scheduling.io/v2`）
 - **定位**：与 [14_schedule_events.md](./14_schedule_events.md)（机台视角）和 [15_lot_plans_and_transfers.md](./15_lot_plans_and_transfers.md)（批次视角）共同组成完整的 `ScheduleOutput` 契约，完整定义 `PlanMeta`、`qtime_audit`、`unscheduled`、`PlanDiff`、`PlanMetrics`、`PlanProvenance` 与上行 `ScheduleFeedback` 的逐项字段与精确计算公式。
@@ -52,7 +52,7 @@
 | `snapshot_id` / `plan_id` | 断面 / 计划 ID | `id` | 否 | 持久化主键前缀 |
 | `lot_id` / `step_id` / `pass_count` | 批次 / 工序 / 重入次序 | `id` / `id` / `int32` | 否 | 未能排入当前视界的待排工序实例（`pass_count >= 1`） |
 | `reason_code` | 未排原因码 | `id` | 否 | `"held_at_cut" \| "qtime_infeasible" \| "wip_cap" \| "no_eligible_tool" \| "unknown_constraint" \| "beyond_horizon"` |
-| `blocking_constraint_id` | 阻塞约束编号 | `id \| None` | 是 | 对应 `CONSTRAINT_SEMANTICS.md` 的 `C01–C33`（例如 `"C09"`、`"C15"`、`"C28"`） |
+| `blocking_constraint_id` | 阻塞约束编号 | `id \| None` | 是 | 约束表行 id（例如 `"eligibility.qualification"`、`"eligibility.inhibit"`、`"timelag.qtime"`） |
 | `detail` | 原因详情 | `utf8` | 否 | 机器与人均可读的解释说明 |
 
 ---

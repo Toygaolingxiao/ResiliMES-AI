@@ -1,6 +1,6 @@
 # 分表 06 · 顺序相关换型矩阵（`setup_times.parquet`）
 
-> **状态（2026-12-15）**：本规格已随 PR #215 合并进 `main`，契约版本为单一 `scheduling.io/v2`；23 份分表覆盖 `resilimes/schema/catalog.py` 的 41 个数据集（typed schema，#209），约束编号 C01–C33 与 `docs/design/CONSTRAINT_SEMANTICS.md`（33 类约束语义，#208）一致。本文件是契约层规格，不表示引擎已逐类实现 33 类约束，也不表示 typed schema 已配线到生产消费者；实现状态以 Issue #211 为准。
+> **状态（2026-12-15）**：本规格已随 PR #215 合并进 `main`，契约版本为单一 `scheduling.io/v2`；23 份分表覆盖 `resilimes/schema/catalog.py` 的 41 个数据集（typed schema，#209），约束语义以 `docs/design/CONSTRAINT_MECHANISMS.md`（12 机制 + 约束表）为准，旧 33 类编号只作 legacy 追溯。本文件是契约层规格，不表示引擎已逐行实现约束表，也不表示 typed schema 已配线到生产消费者；实现状态以 Issue #211 为准。
 
 - **表名**：`setup_times`（以 `v2` 为主并完整吸收 `catalog.py` v1 全部列与枚举，统一常规换型、光刻专项换型、气体切换与 SMT2020 `setup.txt`）
 - **类别**：高基数静态主数据（独立 Parquet 文件 + 内存只读缓存）
@@ -30,6 +30,6 @@
 ## 2. 查询优先级与表级校验规则
 
 1. **相同 Recipe 零换型**：当 `from_logical_recipe_id == to_logical_recipe_id` 时，换型固定为 `0 ms`（除非表中显式配置了非零同程序重置时间）。
-2. **三级查询与三值可行性（严格遵守 `C16`）**：`(tool_id, from, to)` → `(tool_id="*", tool_group_id, from, to)` → `(tool_id="*", tool_group_id, from="*", to)`（目标 recipe 独立换型，对应 SMT2020 route `STIME`）。若三级查询全部未命中，**判定为 `unknown`**（生产按 `denied` 处理，绝不默认放行；SMT2020 等基准数据集由第 1 册 §5 合成适配器补全完整换型边表）。
+2. **三级查询与三值可行性（严格遵守 M05 `tool_state.setup`）**：`(tool_id, from, to)` → `(tool_id="*", tool_group_id, from, to)` → `(tool_id="*", tool_group_id, from="*", to)`（目标 recipe 独立换型，对应 SMT2020 route `STIME`）。若三级查询全部未命中，**判定为 `unknown`**（生产按 `denied` 处理，绝不默认放行；SMT2020 等基准数据集由第 1 册 §5 合成适配器补全完整换型边表）。
 3. **机台初始未知态**：若机台 `unit_history.last_logical_recipe_id` 为 `null`（如刚开机或换班无记录），按 `from="*"` 规则查询；若无 `from="*"` 记录则判 `unknown`。
 4. **输出体现**：当 `setup_ms > 0` 时，在 `ScheduleOutput.tool_schedules` 中生成独立的 `event_kind = "SETUP"` 时间块 `[starts_at_ms, starts_at_ms + setup_ms)`，持久化导出至 `tool_nonprod_events.parquet`。

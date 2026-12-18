@@ -1,6 +1,6 @@
 # 02 · 排程核心系统式样书总纲（System Specification Index）
 
-> **状态（2026-12-15）**：本规格已随 PR #215 合并进 `main`，契约版本为单一 `scheduling.io/v2`；23 份分表覆盖 `resilimes/schema/catalog.py` 的 41 个数据集（typed schema，#209），约束编号 C01–C33 与 `docs/design/CONSTRAINT_SEMANTICS.md`（33 类约束语义，#208）一致。本文件是契约层规格，不表示引擎已逐类实现 33 类约束，也不表示 typed schema 已配线到生产消费者；实现状态以 Issue #211 为准。
+> **状态（2026-12-15）**：本规格已随 PR #215 合并进 `main`，契约版本为单一 `scheduling.io/v2`；23 份分表覆盖 `resilimes/schema/catalog.py` 的 41 个数据集（typed schema，#209），约束语义以 `docs/design/CONSTRAINT_MECHANISMS.md`（12 机制 + 约束表）为准，旧 33 类编号只作 legacy 追溯。本文件是契约层规格，不表示引擎已逐行实现约束表，也不表示 typed schema 已配线到生产消费者；实现状态以 Issue #211 为准。
 
 - **文档编号**：`SCHED-SS-v2.3`（契约版本 `scheduling.io/v2`）
 - **日期**：2026-12-14
@@ -8,7 +8,8 @@
 - **上位文档**：[01_REQUIREMENTS.md](../01_REQUIREMENTS.md)（`SCHED-RD-v1.1`）
 - **协同基线**：
   - [DATA_SCHEMA.md](../../../design/DATA_SCHEMA.md) & `resilimes/schema/catalog.py`（41 张强类型列式 Parquet/Arrow 交换表 `schema/v1`，本规格以 `v2` 为主并完整吸收 `v1` 必需列）
-  - [CONSTRAINT_SEMANTICS.md](../../../design/CONSTRAINT_SEMANTICS.md)（33 类 Fab 约束语义与 7 条公共规则）
+  - [CONSTRAINT_MECHANISMS.md](../../../design/CONSTRAINT_MECHANISMS.md)（12 机制 + 约束表，旧 33 类只作 legacy 追溯）
+  - [03_BASIC_DESIGN_ADDENDUM.md](../03_BASIC_DESIGN_ADDENDUM.md) §8（BD-11..14 分层与 module 边界）
   - `resilimes/optimize/explain_bridge.py` & `resilimes/explain/schema.py`（P5 三档证据契约）
 
 ---
@@ -19,7 +20,7 @@
 |---|---|---|---|
 | **第 1 册** | [01_CUT_AND_INPUT.md](./01_CUT_AND_INPUT.md) | 动静分离原则、7 步初始断面裁定表、SEMI E10 六态与批次物理四态（含正交返工属性）、`ScheduleInput` 完整 Schema、全量主数据引用、三级诊断码字典与 SMT2020 合成适配规范 | `IF-IN-01~04` |
 | **第 2 册** | [02_OUTPUT_AND_DUAL_VIEW.md](./02_OUTPUT_AND_DUAL_VIEW.md) | `ScheduleOutput` 完整 Schema、ResiliMES 中性事件枚举、`what-next`/`where-next` 双射一致性公式（含 `pass_count` 返工重入）、物理二次搬送拆分、导出 `schedule_events` / `tool_nonprod_events` / `aux_resource_events` | `IF-OUT-01`、`IF-OUT-02` |
-| **第 3 册** | [03_CONSTRAINTS_AND_FEASIBILITY.md](./03_CONSTRAINTS_AND_FEASIBILITY.md) | 统一三值可行性接口（`allowed/denied/unknown`）、v1 10 类物理约束精确边界、等号与时态语义、Tube/Port 与炉管内缓存分层、Q-time 四锚点与 `OPEN_BREACHED` 告警及次序、与 33 类约束演进映射 | `CONSTRAINT_SEMANTICS.md` |
+| **第 3 册** | [03_CONSTRAINTS_AND_FEASIBILITY.md](./03_CONSTRAINTS_AND_FEASIBILITY.md) | 统一三值可行性接口（`allowed/denied/unknown`）、v1 10 类物理约束精确边界、等号与时态语义、Tube/Port 与炉管内缓存分层、Q-time 四锚点与 `OPEN_BREACHED` 告警及次序、机制覆盖范围 | `CONSTRAINT_MECHANISMS.md` |
 | **第 4 册** | [04_LIFECYCLE_AND_CONTROL.md](./04_LIFECYCLE_AND_CONTROL.md) | 计划生命周期状态机、8 场景生效与不滚雪球续期决策表、单飞锁与 P2/P3 职责边界（P2 仅看 `ScheduleInput`）、边沿触发防风暴规则、P3 多腔消费与 9 类偏离退回协议、上行 `ScheduleFeedback` | `IF-OUT-01`、`IF-OUT-03` |
 | **第 5 册** | [05_SOLVER_AND_EVAL_IF.md](./05_SOLVER_AND_EVAL_IF.md) | `Scheduler` 纯函数协议、规则/混合 CP-SAT（`int64` 毫秒直建）/硬约束掩码 DRL 三类解法接入规格、外置统一评分器与 `Top-K` / `min_improve` 默认口径、耗时上限与降级码、P5 三档证据 `PlanProvenance` 与离线重放包 | `IF-OUT-02` |
 | **附属分表** | [tables/00_TABLE_INDEX.md](./tables/00_TABLE_INDEX.md) | **23 份逐表逐项定义书（8 大业务域）**：完整覆盖 41 张 `catalog.py` 表（以 `v2` 为主并吸收 `v1` 必需列）、6 张 `v2` 扩展持久化表及运行态动态断面/输出/审计/反馈表，附 `v1 → v2` 迁移对照清单 | 全部 I/O 分表 |
@@ -30,7 +31,7 @@
 
 1. **持久化与交换层（`v2` 为主、完整吸收 `catalog.py` v1 必需列）**：
    - `resilimes/schema/catalog.py` 现行 `schema/v1` 定义 41 张列式 Parquet/Arrow 表，且 `validate_table()` / `write_parquet()` 严格拒收缺列、多列与类型不匹配。
-   - 本规格附属的 23 份分表以 **`schema/v2` 为目标真值**，同时**零删减吸收 `v1` 的全部关键语义列**（含所有表的 `snapshot_id` 主键前缀与 `source_row_hash`、`schedule_events` 全部 25 列、`inhibit_rules` 支撑 `C15` 8 种键型的 4 列、`route_steps.process_definition_id`、`process_time_matrix.logical_recipe_id`、`aux_resources.is_active`、`tool_ports` 的 `port_mode_id / mode_priority / is_enabled`）。
+   - 本规格附属的 23 份分表以 **`schema/v2` 为目标真值**，同时**零删减吸收 `v1` 的全部关键语义列**（含所有表的 `snapshot_id` 主键前缀与 `source_row_hash`、`schedule_events` 全部 25 列、`inhibit_rules` 支撑 M01 `eligibility.inhibit` 规则键的 4 列、`route_steps.process_definition_id`、`process_time_matrix.logical_recipe_id`、`aux_resources.is_active`、`tool_ports` 的 `port_mode_id / mode_priority / is_enabled`）。
    - `schema/v2` 的新增列、6 张新持久化表（`locations`、`tool_nonprod_events`、`lot_plans`、`transfer_events`、`qtime_audit`、`unscheduled`）及 `arrow.py` 的 `list/struct/map` 类型支持，在 [tables/00_TABLE_INDEX.md](./tables/00_TABLE_INDEX.md) 迁移清单中逐项列出，由后续独立 `feat(schema)` PR 落地；在 `schema/v2` 代码合并前，针对现有 `catalog.py` v1 表的导出路径严格按 v1 精确列集投影，确保 `validate_table()` 100% 通过。
    - 输出侧坚持**底层分表存储、甘特视图合并渲染**：`schedule_events.parquet` 仅存生产事件（`IN_PROCESS / FROZEN / PLANNED`），非生产机台占用（`SETUP / PM / DOWN / BLOCKED`）独立存至 `tool_nonprod_events.parquet`，甘特前端按 `(tool_id, starts_at)` 合并展示。
 2. **P2 运行态内存契约（`ScheduleInput` → `ScheduleOutput`，`scheduling.io/v2`）**：

@@ -1,6 +1,6 @@
 # 分表 14 · 机台排程事件输出表（`schedule_events` + `tool_nonprod_events` + `aux_resource_events`）
 
-> **状态（2026-12-15）**：本规格已随 PR #215 合并进 `main`，契约版本为单一 `scheduling.io/v2`；23 份分表覆盖 `resilimes/schema/catalog.py` 的 41 个数据集（typed schema，#209），约束编号 C01–C33 与 `docs/design/CONSTRAINT_SEMANTICS.md`（33 类约束语义，#208）一致。本文件是契约层规格，不表示引擎已逐类实现 33 类约束，也不表示 typed schema 已配线到生产消费者；实现状态以 Issue #211 为准。
+> **状态（2026-12-15）**：本规格已随 PR #215 合并进 `main`，契约版本为单一 `scheduling.io/v2`；23 份分表覆盖 `resilimes/schema/catalog.py` 的 41 个数据集（typed schema，#209），约束语义以 `docs/design/CONSTRAINT_MECHANISMS.md`（12 机制 + 约束表）为准，旧 33 类编号只作 legacy 追溯。本文件是契约层规格，不表示引擎已逐行实现约束表，也不表示 typed schema 已配线到生产消费者；实现状态以 Issue #211 为准。
 
 - **架构原则（底层分表存储、甘特视图合并渲染；`v2` 为主并完整吸收 `catalog.py` v1 全部 25 列）**：
   - **`schedule_events.parquet`**：**仅存储生产事件**（`IN_PROCESS / FROZEN / PLANNED`），完整保留 `catalog.py` v1 全部 **25 列**（含全部 11 个 non-nullable 列及 `sub_step_id / cast_id / sequence_index / lot_location_group_id / tool_location_group_id`），在 `schema/v2` 下再增 4 个扩展列（`unit_id / load_id / pass_count / processing_duration_ms`）。在 `feat(schema)` PR 合并前，按 `v1` 精确 25 列投影导出时 100% 通过现有 `validate_table(table, "schedule_events")`。
@@ -28,7 +28,7 @@
 | `tool_id` | 机台编号 | `id` | `str` | FK → `tools` | **否** | `v1` | 非空字符串 | 占用机台 ID | `"LITHO-02"` |
 | `logical_recipe_id` | 逻辑 Recipe | `id` | `str \| None` | — | 是 | `v1` | 可空 | 换型校验依据 | `"LRCP-A28-L1"` |
 | `machine_recipe_id` | 物理 Recipe | `id` | `str \| None` | — | 是 | `v1` | 可空 | EAP 下发依据 | `"MRCP-ASML-A28L1"` |
-| `batch_id` | 合批编号 | `id` | `str \| None` | — | 是 | `v1` | 合批填 `load_id`；单片填 `null` | 统计合批率与满批率（对应 `C01`） | `null` |
+| `batch_id` | 合批编号 | `id` | `str \| None` | — | 是 | `v1` | 合批填 `load_id`；单片填 `null` | 统计合批率与满批率（对应 M04 `batch.lot_limit` / `batch.wafer_limit`） | `null` |
 | `cast_id` | 载具（FOUP）编号 | `id` | `str \| None` | — | 是 | `v1` | 可空 | 吸收 `v1` 列，对应 `LotStateCut.carrier_id` | `"FOUP-A1024"` |
 | `wafer_count` | 晶圆片数 | `int32` | `int` | — | **否** | `v1` | `>= 1` | 统计片数吞吐与合批总片数 | `25` |
 | `starts_at` | 开始时间 | `timestamp[us, UTC]` | `int` (`starts_at_ms`) | — | **否** | `v1` | 半开区间左端点 | `epoch_utc + starts_at_ms * 1000` | `2026-12-14T00:45:00Z` |
@@ -86,6 +86,6 @@
    - 同一具体 `(tool_id, unit_id)` 任意时刻同时重叠的占用数 **`<= 1`**；
    - 同一整机 `tool_id` 任意时刻同时重叠的生产/换型 Load 数 **`<= tools.max_parallel_count`**；
    - 生产与换型事件不得与覆盖该机台/腔体的 `PM / DOWN / BLOCKED`（按 `semantics_flag`）冲突。
-2. **工艺间隔与换型紧邻（对应 `C16`）**：同一 `(tool_id, unit_id)` 上前序 `interval_time_ms > 0` 时，`BLOCKED(reason_code="process_interval")` 紧接其 `linked_load_id` 完工之后（`interval.starts_at_ms == prev.ends_at_ms`）；任意 `SETUP` 紧接其 `linked_load_id` 对应生产事件之前（`setup.ends_at_ms == next.starts_at_ms`），且 `interval.ends_at_ms <= setup.starts_at_ms`（无换型时 `<= next.starts_at_ms`）。
+2. **工艺间隔与换型紧邻（对应 M05 `tool_state.setup`）**：同一 `(tool_id, unit_id)` 上前序 `interval_time_ms > 0` 时，`BLOCKED(reason_code="process_interval")` 紧接其 `linked_load_id` 完工之后（`interval.starts_at_ms == prev.ends_at_ms`）；任意 `SETUP` 紧接其 `linked_load_id` 对应生产事件之前（`setup.ends_at_ms == next.starts_at_ms`），且 `interval.ends_at_ms <= setup.starts_at_ms`（无换型时 `<= next.starts_at_ms`）。
 3. **双视图一致**：`schedule_events` 全部行按 `(lot_id, step_id, pass_count)` 必须与分表 15 `lot_plans` 的生产段逐项一一匹配（支持跨工序合批与返工重入）。
 4. **辅助资源互斥与挂载容量**：合并 `aux_resource_events` 的 `MOUNT` 与 `IN_USE` 区间，同一 `aux_resource_id` 全厂无重叠，且任意时刻单台 `tool_id` 同时重叠记录数 `<= tools.aux_inventory_capacity`。

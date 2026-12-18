@@ -5,8 +5,10 @@ Verifies:
    SHA-256 token digests so no plaintext third-party names sit in test source).
 2. Single canonical contract version (scheduling.io/v2), superseded draft removed,
    and no deleted branch references.
-3. All 33 constraint IDs (C01..C33) and exact English titles in SS03 match
-   docs/design/CONSTRAINT_SEMANTICS.md verbatim.
+3. Constraint semantics baseline is the 12-mechanism constraint table in
+   docs/design/CONSTRAINT_MECHANISMS.md; the retired 33-class IDs appear
+   nowhere in the system-spec books/tables (legacy mapping lives only in
+   the mechanisms doc).
 4. No stale unit/field leftovers, contradictions, or broken relative markdown links.
 5. No banned writing buzzwords from fab-engineering-writing skill.
 6. All 23 per-table spec sheets exist, cover all 41 catalog.py datasets, absorb
@@ -27,7 +29,6 @@ from urllib.parse import unquote
 
 ROOT = Path(__file__).resolve().parents[1]
 SPEC_DIR = ROOT / "docs" / "specs" / "scheduling"
-CS_DOC = ROOT / "docs" / "design" / "CONSTRAINT_SEMANTICS.md"
 
 # 16-hex SHA-256 digests of forbidden legacy identifiers and prefixes.
 _FORBIDDEN_EXACT_DIGESTS: frozenset[str] = frozenset(
@@ -172,23 +173,25 @@ def test_single_canonical_contract_version_v2() -> None:
     assert v2_hits >= 5
 
 
-def test_all_33_constraint_ids_and_titles_match_constraint_semantics_doc() -> None:
-    cs_titles: dict[str, str] = {}
-    for line in CS_DOC.read_text(encoding="utf-8").splitlines():
-        match = re.match(r"^### (C\d{2})\s+(.+)$", line.strip())
-        if match:
-            cs_titles[match.group(1)] = match.group(2)
-    assert len(cs_titles) == 33
+def test_constraint_baseline_is_mechanisms_and_no_legacy_ids_in_system_spec() -> None:
+    mech_doc = ROOT / "docs" / "design" / "CONSTRAINT_MECHANISMS.md"
+    mech_text = mech_doc.read_text(encoding="utf-8")
+    # Legacy mapping table keeps all 33 retired IDs traceable in one place.
+    legacy_rows = re.findall(r"^\| (C\d{2}) ", mech_text, flags=re.MULTILINE)
+    assert len(set(legacy_rows)) == 33, f"legacy mapping rows: {sorted(set(legacy_rows))}"
 
     ss03_text = (SPEC_DIR / "02_system_spec" / "03_CONSTRAINTS_AND_FEASIBILITY.md").read_text(
         encoding="utf-8"
     )
-    missing = [
-        f"{cid} ({title})"
-        for cid, title in sorted(cs_titles.items())
-        if f"`{cid}`\uff08{title}\uff09" not in ss03_text
-    ]
-    assert not missing, f"SS03 missing or mismatched C01..C33 canonical titles: {missing}"
+    assert "CONSTRAINT_MECHANISMS.md" in ss03_text
+    assert "CONSTRAINT_SEMANTICS.md" not in ss03_text
+
+    offenders: list[str] = []
+    for path in sorted((SPEC_DIR / "02_system_spec").rglob("*.md")):
+        for lineno, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+            if re.search(r"\bC\d{2}\b", line):
+                offenders.append(f"{path.relative_to(ROOT).as_posix()}:{lineno}")
+    assert not offenders, f"retired constraint IDs still referenced at: {offenders}"
 
 
 def test_no_stale_units_contradictions_or_broken_links() -> None:
@@ -649,21 +652,21 @@ def test_phase2_second_pass_hardening_invariants() -> None:
     for doc in (ss02, t11, t23):
         assert "lot_members" in doc
 
-    # 2. C16 interval_time_ms modeled with process_interval nonprod block.
+    # 2. Setup interval_time_ms modeled with process_interval nonprod block.
     assert "interval_time_ms" in ss03
     assert "process_interval" in ss03
     assert "process_interval" in t14
 
-    # 3. C13 timed-release HELD enabled in v1 (18 covered / 15 v1.1-v2).
+    # 3. Timed-release HELD enabled in v1 (18 covered rows / rest v1.1-v2).
     assert "hold_release_at_ms < as_of_ms + horizon_ms" in ss01
     assert "hold_release_at_ms < as_of_ms + horizon_ms" in t12
-    assert "18 个语义条目" in ss03
-    assert "15 个语义条目" in ss03
+    assert "18 个约束表行" in ss03
+    assert "其余约束表行" in ss03
 
-    # 4. C04 re-pin on tool down rule.
+    # 4. Dedication re-pin on tool down rule.
     assert "repin_down_threshold_ms" in ss03
 
-    # 5. C29 MOUNT capacity & SETUP parallelism rule.
+    # 5. Aux-resource MOUNT capacity & SETUP parallelism rule.
     for doc in (ss03, t10, t14):
         assert "MOUNT" in doc
         assert "aux_inventory_capacity" in doc

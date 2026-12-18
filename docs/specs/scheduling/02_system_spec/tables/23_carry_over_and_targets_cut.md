@@ -1,6 +1,6 @@
 # 分表 23 · 上一版排程结果继承与上游目标输入（`carry_over` & `targets`）
 
-> **状态（2026-12-15）**：本规格已随 PR #215 合并进 `main`，契约版本为单一 `scheduling.io/v2`；23 份分表覆盖 `resilimes/schema/catalog.py` 的 41 个数据集（typed schema，#209），约束编号 C01–C33 与 `docs/design/CONSTRAINT_SEMANTICS.md`（33 类约束语义，#208）一致。本文件是契约层规格，不表示引擎已逐类实现 33 类约束，也不表示 typed schema 已配线到生产消费者；实现状态以 Issue #211 为准。
+> **状态（2026-12-15）**：本规格已随 PR #215 合并进 `main`，契约版本为单一 `scheduling.io/v2`；23 份分表覆盖 `resilimes/schema/catalog.py` 的 41 个数据集（typed schema，#209），约束语义以 `docs/design/CONSTRAINT_MECHANISMS.md`（12 机制 + 约束表）为准，旧 33 类编号只作 legacy 追溯。本文件是契约层规格，不表示引擎已逐行实现约束表，也不表示 typed schema 已配线到生产消费者；实现状态以 Issue #211 为准。
 
 - **所属规格**：`SCHED-SS-v2.3`（契约版本 `scheduling.io/v2`）
 - **定位**：明确规定**本轮 `ScheduleInput` 如何读取上一版 `ScheduleOutput`**，以及 P1 `PlanningBaseline` 缓存引用、P4 `PriorityView`、外部人工指令与规则冲突记录的逐项字段定义。
@@ -58,7 +58,7 @@
 | `priority_view_hash` | `str \| None` | 是 | P4 `PriorityView.content_hash`；整份缺失记 `WARN_CUT_PRIORITY_ABSENT` |
 | `lot_priorities[]` | `tuple[LotPriorityEntry, ...]` | 否 | 每批次仅含轻量字段：`(lot_id, band, urgency_key[], current_step_due_ms\|None, current_latest_start_ms\|None, near_step_dues_ms: dict[step_id, int]（最多近 3 步）, source ∈ {"priority_view","fallback_lot_attr"}, has_manual_override, override_expires_at_ms\|None)` |
 | `active_instructions[]` | `tuple[ActiveInstruction, ...]` | 否 | 通过硬资格核验的有效人工指定/预约（`instruction_id, lot_id, step_id, designated_tool_id, designated_recipe_id, valid_until_ms`） |
-| `rule_conflicts[]` | `tuple[RuleConflictRecord, ...]` | 否 | 遵循 `CONSTRAINT_SEMANTICS.md` 规则 6：记录冲突时 `(entity_id, winning_rule_id, suppressed_rule_id, reason)`（如人工指定胜出压制旧自动冻结） |
+| `rule_conflicts[]` | `tuple[RuleConflictRecord, ...]` | 否 | 遵循旧册（legacy）规则 6：记录冲突时 `(entity_id, winning_rule_id, suppressed_rule_id, reason)`（如人工指定胜出压制旧自动冻结） |
 | `release_caps` | `dict[str, int]` | 否 | 按产品或 Q-time `chain_id` 的本窗口入口在制上限 |
 | `weight_profile_id` / `weight_profile_hash` | `str` | 否 | 版本化多目标权重配置 ID 与 SHA-256 |
 

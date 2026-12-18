@@ -1,6 +1,6 @@
 # 分表 02 · 机台工艺资格表（`tool_recipe_capability.parquet`）
 
-> **状态（2026-12-15）**：本规格已随 PR #215 合并进 `main`，契约版本为单一 `scheduling.io/v2`；23 份分表覆盖 `resilimes/schema/catalog.py` 的 41 个数据集（typed schema，#209），约束编号 C01–C33 与 `docs/design/CONSTRAINT_SEMANTICS.md`（33 类约束语义，#208）一致。本文件是契约层规格，不表示引擎已逐类实现 33 类约束，也不表示 typed schema 已配线到生产消费者；实现状态以 Issue #211 为准。
+> **状态（2026-12-15）**：本规格已随 PR #215 合并进 `main`，契约版本为单一 `scheduling.io/v2`；23 份分表覆盖 `resilimes/schema/catalog.py` 的 41 个数据集（typed schema，#209），约束语义以 `docs/design/CONSTRAINT_MECHANISMS.md`（12 机制 + 约束表）为准，旧 33 类编号只作 legacy 追溯。本文件是契约层规格，不表示引擎已逐行实现约束表，也不表示 typed schema 已配线到生产消费者；实现状态以 Issue #211 为准。
 
 - **表名**：`tool_recipe_capability`（以 `v2` 为主并完整吸收 `catalog.py` v1 列）
 - **类别**：高基数准静态主数据（1 对多关系，独立文件不与 `tools.parquet` 混存）
@@ -30,7 +30,7 @@
 ## 2. 表级校验规则与三值可行性
 
 1. **外键完整性**：`tool_id` 必须存在于 `tools.parquet`；若 `unit_id != "ALL"`，必须属于该机台的 `tools.unit_ids`。
-2. **查询优先级与三值可行性（对应 `C09`）**：
+2. **查询优先级与三值可行性（对应 M01 `eligibility.qualification`）**：
    - 先查具体 `(tool_id, unit_id, logical_recipe_id)`，未命中再查整机通用 `(tool_id, "ALL", logical_recipe_id)`；
    - 存在记录且 `is_qualified == true` 且未过期（`qualification_expires_at is None` 或 `starts_at_ms < qualification_expires_at`）→ 资格维度 `allowed`（仍须叠加 `inhibit_rules` 与 `process_gas_capability`）；
    - 存在记录但 `is_qualified == false` 或已过期，或该 `logical_recipe_id` 在全厂有资格记录但不含该 `(tool_id, unit_id)` → `denied`；
