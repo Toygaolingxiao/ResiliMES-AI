@@ -3,9 +3,9 @@
 > **Retired (2026-12-18):** historical archive only, no longer the
 > semantic baseline. The baseline moved to
 > [`CONSTRAINT_MECHANISMS.md`](CONSTRAINT_MECHANISMS.md) (mechanisms +
-> constraint table) and the scheduling spec addenda. Boundary details
-> still being extracted per the extraction list there; read this file as
-> development reference only.
+> constraint table) and the scheduling spec addenda. The five
+> salvageable items were extracted into the new documents in #232;
+> read this file as development reference only.
 
 Status (2026-12-15): design contract, merged in PR #208. This document
 defines the detailed decision logic for 33 fab scheduling constraint classes
