@@ -1,4 +1,19 @@
-"""Manual priority overrides: band / rank / class_tier with audit fields (#176 P4).
+"""Manual priority overrides: an append-only log of band / rank / class_tier
+changes with audit fields (#176 P4).
+
+Contract (owner ruling 2026-12-19):
+
+1. **No revocation.** The log only appends; the newest active record for a
+   lot wins. To change a priority back, append a new record — every change,
+   including the change back, stays in the log. There is no revoke entry
+   point and no ``revoked_at`` field.
+2. **Schema/format is fixed at the door.** A record is validated when it is
+   constructed; anomalous values (NaN/inf times, inverted windows, bool or
+   string where a number belongs, out-of-domain values) cannot be stored at
+   all — construction raises ``ValueError``.
+3. **Unknown lots are refused loudly.** Applying records to a baseline that
+   does not contain the lot raises instead of silently dropping the record
+   (enforced in ``view.from_baseline``).
 
 Overrides sit above PlanningBaseline and below hard safety gates. They never
 touch continuous scores — only discrete band, plan rank, or class tier.
@@ -6,6 +21,7 @@ touch continuous scores — only discrete band, plan rank, or class tier.
 
 from __future__ import annotations
 
+import math
 from collections.abc import Iterable
 from dataclasses import asdict, dataclass
 from typing import Any, Literal
@@ -19,9 +35,66 @@ _KIND_VALUES = frozenset({"band", "rank", "class_tier"})
 _TIER_TO_CLASS = {0: "VIP", 1: "hot", 2: "normal"}
 
 
+def _require_text(name: str, value: Any) -> str:
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError(f"{name} is required and must be a non-empty string")
+    return value
+
+
+def _require_finite_time(name: str, value: Any) -> float:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise ValueError(f"{name} must be a number, got {type(value).__name__}")
+    moment = float(value)
+    if not math.isfinite(moment):
+        raise ValueError(f"{name} must be finite, got {value!r}")
+    return moment
+
+
+def _validate_fields(
+    *,
+    override_id: Any,
+    lot_id: Any,
+    kind: Any,
+    value: Any,
+    reason: Any,
+    operator: Any,
+    created_at: Any,
+    expires_at: Any,
+) -> None:
+    _require_text("override_id", override_id)
+    _require_text("lot_id", lot_id)
+    _require_text("reason", reason)
+    _require_text("operator", operator)
+    if kind not in _KIND_VALUES:
+        raise ValueError(f"unknown override kind: {kind!r}")
+    if kind == "band":
+        if value not in BANDS:
+            raise ValueError(f"band must be one of {BANDS}, got {value!r}")
+    elif kind == "rank":
+        if not isinstance(value, int) or isinstance(value, bool):
+            raise ValueError("rank override value must be an int")
+        if value < 0:
+            raise ValueError("rank override must be >= 0")
+    elif kind == "class_tier":
+        if not isinstance(value, int) or isinstance(value, bool):
+            raise ValueError("class_tier override value must be an int")
+        if value not in (0, 1, 2):
+            raise ValueError("class_tier must be 0 (VIP), 1 (hot), or 2 (normal)")
+    created = _require_finite_time("created_at", created_at)
+    if expires_at is not None:
+        expires = _require_finite_time("expires_at", expires_at)
+        if expires <= created:
+            raise ValueError("expires_at must be after created_at")
+
+
 @dataclass(frozen=True)
 class OverrideRecord:
-    """One auditable manual adjustment for a lot."""
+    """One auditable manual adjustment for a lot.
+
+    Construction is validation: an invalid record cannot exist. The log is
+    append-only and there is no revocation — append a newer record to change
+    a priority back.
+    """
 
     override_id: str
     lot_id: str
@@ -31,56 +104,39 @@ class OverrideRecord:
     operator: str
     created_at: float
     expires_at: float | None = None
-    revoked_at: float | None = None
+
+    def __post_init__(self) -> None:
+        _validate_fields(
+            override_id=self.override_id,
+            lot_id=self.lot_id,
+            kind=self.kind,
+            value=self.value,
+            reason=self.reason,
+            operator=self.operator,
+            created_at=self.created_at,
+            expires_at=self.expires_at,
+        )
 
     def public(self) -> dict[str, Any]:
         return asdict(self)
 
     def active_at(self, as_of: float) -> bool:
-        """True when the override applies at ``as_of`` (not revoked, not expired)."""
-        if self.revoked_at is not None and self.revoked_at <= as_of:
+        """True when the override applies at ``as_of`` (created, not expired)."""
+        moment = _require_finite_time("as_of", as_of)
+        if self.created_at > moment:
             return False
-        if self.created_at > as_of:
-            return False
-        return not (self.expires_at is not None and self.expires_at <= as_of)
+        return not (self.expires_at is not None and self.expires_at <= moment)
 
 
 def validate_override(record: OverrideRecord) -> None:
-    """Reject incomplete or out-of-domain overrides before they enter a view."""
-    if not record.override_id.strip():
-        raise ValueError("override_id is required")
-    if not record.lot_id.strip():
-        raise ValueError("lot_id is required")
-    if record.kind not in _KIND_VALUES:
-        raise ValueError(f"unknown override kind: {record.kind!r}")
-    if not str(record.reason).strip():
-        raise ValueError("reason is required")
-    if not str(record.operator).strip():
-        raise ValueError("operator is required")
-    if record.kind == "band":
-        if record.value not in BANDS:
-            raise ValueError(f"band must be one of {BANDS}, got {record.value!r}")
-    elif record.kind == "rank":
-        if not isinstance(record.value, int) or isinstance(record.value, bool):
-            raise ValueError("rank override value must be an int")
-        if record.value < 0:
-            raise ValueError("rank override must be >= 0")
-    elif record.kind == "class_tier":
-        if not isinstance(record.value, int) or isinstance(record.value, bool):
-            raise ValueError("class_tier override value must be an int")
-        if record.value not in (0, 1, 2):
-            raise ValueError("class_tier must be 0 (VIP), 1 (hot), or 2 (normal)")
-    if record.expires_at is not None and record.expires_at <= record.created_at:
-        raise ValueError("expires_at must be after created_at")
-    if record.revoked_at is not None and record.revoked_at < record.created_at:
-        raise ValueError("revoked_at must be on or after created_at")
+    """Re-validate a record's fields before it enters a view.
 
-
-def revoke_override(record: OverrideRecord, *, revoked_at: float) -> OverrideRecord:
-    """Return a copy marked revoked (append-only style: callers keep both if needed)."""
-    if revoked_at < record.created_at:
-        raise ValueError("revoked_at must be on or after created_at")
-    return OverrideRecord(
+    Construction already validates; this catches objects tampered with after
+    construction (e.g. via ``object.__setattr__``).
+    """
+    if not isinstance(record, OverrideRecord):
+        raise ValueError(f"expected OverrideRecord, got {type(record).__name__}")
+    _validate_fields(
         override_id=record.override_id,
         lot_id=record.lot_id,
         kind=record.kind,
@@ -89,7 +145,6 @@ def revoke_override(record: OverrideRecord, *, revoked_at: float) -> OverrideRec
         operator=record.operator,
         created_at=record.created_at,
         expires_at=record.expires_at,
-        revoked_at=revoked_at,
     )
 
 
@@ -99,13 +154,19 @@ def active_override(
     lot_id: str,
     as_of: float,
 ) -> OverrideRecord | None:
-    """Newest active override for ``lot_id`` at ``as_of``, or None."""
+    """Newest active override for ``lot_id`` at ``as_of``, or None.
+
+    The log is append-only: the newest active record wins, so changing a
+    priority back means appending a newer record. Ties on ``created_at``
+    break by ``override_id`` (lexicographically larger wins) for determinism.
+    """
+    moment = _require_finite_time("as_of", as_of)
     chosen: OverrideRecord | None = None
     for record in records:
         if record.lot_id != lot_id:
             continue
         validate_override(record)
-        if not record.active_at(as_of):
+        if not record.active_at(moment):
             continue
         if chosen is None or record.created_at >= chosen.created_at:
             if (
