@@ -14,6 +14,7 @@ from ..constraints.protocol import CandidateAction
 from ..types.common import Lifecycle
 from .events import EventKind, SimEvent
 from .model import (
+    FactEntry,
     FamilyQueueState,
     InvariantViolationError,
     LotCoreState,
@@ -29,6 +30,8 @@ class StateWorkspace:
 
     __slots__ = (
         "_clock_ms",
+        "_fact_entries",
+        "_facts",
         "_fam_idle",
         "_fam_order",
         "_fam_queues",
@@ -56,6 +59,10 @@ class StateWorkspace:
         }
         self._heap: list[SimEvent] = list(initial.heap)
         heapq.heapify(self._heap)
+        self._fact_entries: tuple[FactEntry, ...] = initial.facts
+        self._facts: dict[tuple[str, Any], Any] = {
+            (e.namespace, e.key): e.value for e in initial.facts
+        }
 
     @classmethod
     def from_state(cls, state: SchedulingState) -> StateWorkspace:
@@ -66,10 +73,16 @@ class StateWorkspace:
         return self._clock_ms
 
     def get_fact(self, namespace: str, key: Any, default: Any = None) -> Any:
-        """O(1) read-only StateView interface."""
+        """O(1) read-only StateView interface over attached L1 facts and core state."""
+        lookup_key = (namespace, key)
+        if lookup_key in self._facts:
+            return self._facts[lookup_key]
         if namespace == "earliest_start":
             lot = self._lots.get(key)
             return lot.ready_ms if lot is not None else default
+        if namespace == "m12_due_ms":
+            lot = self._lots.get(key)
+            return lot.due_ms if lot is not None else default
         return default
 
     def lot(self, lot_id: str) -> LotCoreState:
@@ -192,6 +205,7 @@ class StateWorkspace:
                 for fid in self._fam_order
             ),
             heap=tuple(sorted(self._heap)),
+            facts=self._fact_entries,
         )
         if verify_invariants:
             state.check_invariants()

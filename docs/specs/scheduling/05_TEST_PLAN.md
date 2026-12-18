@@ -89,6 +89,8 @@ tardiness 加权、Q-time 违规只计新开窗 missed 等），不另起口径�
 | REQ-NF-09 确定性 | SPEC-STA-07、JDG-06 | BD-08 | UT-06、ST-06 |
 | REQ-NF-10 可复现 | SPEC-IN-02 | DD-IN-01 | IT-07 |
 | REQ-NF-11 防识别 | —（流程约束） | 00 §5 | AT-04 |
+| REQ-F-27 候选清单归属 | SPEC-JDG-08 | BD-11、03 §8 | IT-01、UT-01 |
+| REQ-C-15 硬软分界 | SPEC-JDG-09/10、VAL-06 | BD-11、05 §7 | UT-02、ST-03 |
 
 完整性结论：补遗每条 REQ 至少一条 SPEC（NF-11 为流程约束，由 AT-04
 直接验收）、每条 SPEC 至少一条 DD/BD、每条 DD 至少一个 UT/IT、
@@ -148,5 +150,4 @@ CONSTRAINT_SEMANTICS.md §3 各卡 Tests 行。
 validator 规则与上表边界测试四件齐全才算落表完成；五方判定一致
 由 IT-04 验收；unknown 率与 pass 率分开报（ST-03）；约束 pack 带
 seed、参数 hash、密度、激活率、provenance，合成 pack 标注合成；
-硬约束违规经 validator 独立复算近零；Q-time 等硬行结果先于软
-KPI 增益报告。
+硬约束违规经 validator 独立复算为零（`REQ-C-15` / `05 §7`）；Q-time 等硬行结果先于软 KPI 增益报告。

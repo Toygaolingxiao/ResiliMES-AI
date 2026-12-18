@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from .events import EventKind, SimEvent
 from .model import (
+    FactEntry,
     FamilyQueueState,
     InvariantViolationError,
     LotCoreState,
@@ -17,6 +18,7 @@ from .workspace import StateWorkspace
 
 __all__ = [
     "EventKind",
+    "FactEntry",
     "FamilyQueueState",
     "InvariantViolationError",
     "LotCoreState",

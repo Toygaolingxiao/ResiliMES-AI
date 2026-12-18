@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
@@ -142,11 +143,19 @@ class PackMeta:
 
 @dataclass(frozen=True, slots=True)
 class ConstraintTable:
-    """Validated immutable constraint table with deterministic content hash."""
+    """Validated immutable constraint table with tamper-evident content hash."""
 
     rows: tuple[ConstraintRow, ...]
     pack: PackMeta
     table_version: str
+
+    def __post_init__(self) -> None:
+        expected = canonical_sha256({"pack": self.pack, "rows": self.rows})
+        if self.table_version != expected:
+            raise ConstraintTableError(
+                f"ConstraintTable.table_version mismatch: got {self.table_version!r}, "
+                f"expected {expected!r}"
+            )
 
     def enabled_rows_sorted_by_k(self) -> tuple[ConstraintRow, ...]:
         enabled = [r for r in self.rows if r.enabled]
@@ -157,11 +166,23 @@ class ConstraintTable:
         return tuple(sorted(r.id for r in self.rows if not r.enabled))
 
 
+def _assert_immutable_value(row_id: str, key: str, value: Any) -> None:
+    if isinstance(value, (list, dict, set)):
+        raise ConstraintTableError(
+            f"Row {row_id!r} param {key!r}: mutable container {type(value).__name__} forbidden; "
+            "use tuple or frozenset"
+        )
+    if isinstance(value, tuple):
+        for item in value:
+            _assert_immutable_value(row_id, key, item)
+
+
 def validate_and_build_table(
     rows: tuple[ConstraintRow, ...] | list[ConstraintRow],
     pack: PackMeta,
     *,
     master_refs: MasterRefSet | None = None,
+    allow_disabled_hard_rows: bool = False,
 ) -> ConstraintTable:
     """Validate every row at load time and compute deterministic table_version hash."""
     row_tuple = tuple(rows)
@@ -188,6 +209,14 @@ def validate_and_build_table(
             raise ConstraintTableError(
                 f"Row {row.id!r}: only M12_SOFT_PRIORITY may use hardness='soft'"
             )
+        if row.hardness == "hard" and not row.enabled and not allow_disabled_hard_rows:
+            raise ConstraintTableError(
+                f"Row {row.id!r}: disabling a hard constraint row is forbidden by SPEC-JDG-09 "
+                "(pass allow_disabled_hard_rows=True only for explicit ablation experiments)"
+            )
+
+        for kv in row.params:
+            _assert_immutable_value(row.id, kv.key, kv.value)
 
         pdict = row.param_dict()
         if len(pdict) != len(row.params):
@@ -231,8 +260,13 @@ def _validate_mechanism_param_values(row: ConstraintRow, pdict: dict[str, Any]) 
             raise ConstraintTableError(f"Row {row.id!r}: invalid M09 direction {direction!r}")
     elif row.mechanism == Mechanism.M12_SOFT_PRIORITY:
         weight = pdict["weight"]
-        if not isinstance(weight, (int, float)) or weight < 0:
-            raise ConstraintTableError(f"Row {row.id!r}: M12 weight must be >= 0")
+        if (
+            isinstance(weight, bool)
+            or not isinstance(weight, (int, float))
+            or not math.isfinite(weight)
+            or weight < 0
+        ):
+            raise ConstraintTableError(f"Row {row.id!r}: M12 weight must be finite and >= 0")
         if pdict["penalty_kind"] not in ("rank_displacement", "tool_mismatch", "tardiness"):
             raise ConstraintTableError(
                 f"Row {row.id!r}: invalid M12 penalty_kind {pdict['penalty_kind']!r}"

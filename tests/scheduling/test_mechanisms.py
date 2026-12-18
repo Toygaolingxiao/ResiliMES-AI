@@ -110,7 +110,9 @@ def test_m01_override_intersect_inhibit_and_unknown() -> None:
             params=(KVPair("kind", "deny_tools"), KVPair("tool_ids", ("T1",))),
         ),
     ]
-    engine = ConstraintRegistry(validate_and_build_table(rows, PackMeta("p1")))
+    engine = ConstraintRegistry(
+        validate_and_build_table(rows, PackMeta("p1"), allow_disabled_hard_rows=True)
+    )
 
     # Missing inhibit table -> unknown (never silently allowed).
     st_missing = _DictState()
@@ -238,6 +240,14 @@ def test_m09_max_min_nested_and_shield() -> None:
             ),
         }
     )
+    # Missing M09 window data (None) -> unknown (fail-closed, never silent allowed!).
+    v_missing = engine.check(_action(step_id="S2", start=2_000, end=2_500), _DictState())
+    assert v_missing.value == "unknown"
+
+    # Explicit empty tuple () means "no active windows" -> allowed.
+    st_empty = _DictState(facts={("qt_max", "L1"): (), ("qt_min", "L1"): ()})
+    assert engine.check(_action(step_id="S2", start=2_000, end=2_500), st_empty).value == "allowed"
+
     # At S2: start=2000 -> inner elapsed=1500 <= 1500 (equality passes!), min elapsed=1500 >= 1000,
     # outer shield: end=2500 + min_rem=500 = 3000 <= 3000 (equality passes!) -> allowed.
     assert engine.check(_action(step_id="S2", start=2_000, end=2_500), st).value == "allowed"

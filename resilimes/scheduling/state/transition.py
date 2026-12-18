@@ -113,6 +113,7 @@ def apply_action(
         tools=tuple(updated_tools),
         families=tuple(updated_families),
         heap=_insert_event(state.heap, done_ev),
+        facts=state.facts,
     )
     if verify_invariants:
         next_state.check_invariants()

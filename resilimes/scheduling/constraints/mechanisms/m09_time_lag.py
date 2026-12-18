@@ -34,6 +34,17 @@ def check_m09_time_lag(
     for member in action.members:
         windows = state.get_fact(source_key, member.lot_id)
         if windows is None:
+            evidences.append(
+                Evidence(
+                    row_id=row.id,
+                    mechanism=Mechanism.M09_TIME_LAG,
+                    verdict="unknown",
+                    instance_id=member.lot_id,
+                    expected="time-lag windows sequence present (use empty tuple () if none)",
+                    actual="None",
+                    legacy_ids=row.legacy_ids,
+                )
+            )
             continue
         for win in windows:
             if win.opened_at_ms is None or win.limit_ms is None:
