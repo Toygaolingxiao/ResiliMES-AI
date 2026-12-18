@@ -4,7 +4,7 @@
 
 The user is a fab shift lead. A schedule over 1,313 tools, 2,156 lots and 264 Q-time limits cannot be read on the floor, so people override it, often by filling an idle gap that was protecting a downstream Q-time window. ResiliMES answers "why is this lot here, why is this tool idle?" from the decision record, right on the Gantt, before anyone overrides.
 
-## Status as of 2026-12-15
+## Status as of 2026-12-18 (main `477a6f6`)
 
 The running scheduler is the rule kernel described below; its headline
 numbers are CI-locked (published book, seeds 1–3, 7 days: 71 avoidable
@@ -16,8 +16,10 @@ contract, not current runtime behaviour:
 
 - [Scheduling specification v2](docs/specs/scheduling/) — a single
   `scheduling.io/v2` contract; 23 per-table specs cover the 41 catalog
-  datasets, and constraint numbering is aligned to C01–C33. Guard tests
-  (`tests/test_scheduling_spec_docs.py`) run in CI.
+  datasets, and constraint numbering was aligned to C01–C33 (superseded for new work by
+  mechanisms M01–M12, see below). Guard tests
+  (`tests/test_scheduling_spec_docs.py`) run in CI; #225 strengthened the
+  multi-table PK header guard.
 - [Data schema](docs/design/DATA_SCHEMA.md) — typed Parquet/Arrow catalog
   (41 datasets: 39 input + 2 output, 308 fields) with a write gate that
   validates before writing. `validate` is structural only (missing/extra
@@ -27,10 +29,32 @@ contract, not current runtime behaviour:
   the production input path. CI's `data-schema` job installs pyarrow and
   fails on skip; torch/GDPO training tests are still skipped in CI.
 - [Constraint semantics](docs/design/CONSTRAINT_SEMANTICS.md) — decision
-  logic for 33 fab constraint classes (C01–C33). This is a contract: the
-  engine does not implement every class yet, there is no per-class
-  implementation-status reconciliation, and its §5 acceptance bar is not
-  yet met.
+  logic for 33 fab constraint classes (C01–C33). This document is retired
+  as a historical archive (banner at its top, #231); the engine does not
+  implement every class, and its §5 acceptance bar was not met. New work
+  uses 12 mechanisms (M01–M12) plus a configurable constraint table
+  ([CONSTRAINT_MECHANISMS.md](docs/design/CONSTRAINT_MECHANISMS.md),
+  #224/#226/#231). The five salvageable items from the retired document
+  (C22 mask details, per-class Tests list, per-class unknown triggers,
+  horizon-incomplete report format, evidence entity/time fields) were
+  carried into the new documents in #232.
+- Slice 1 scheduling core (`resilimes/scheduling/`, #227) plus V-Model
+  documents (#226) and the SCHED-MA-v1.0 macro design (#228) landed
+  2026-12-17. Slice 1 implements mechanisms M01/M02/M03/M09/M12 and a
+  Sans-I/O state kernel, unit-tested in isolation — it has **zero
+  production consumers** (only `tests/scheduling/` imports it; an
+  import-DAG test forbids production packages from importing it) and is
+  not wired into dispatch, KPI, RL, the simulator, or the console.
+  5 of 12 mechanisms is not 33 classes implemented. The old-plan issues
+  were closed on 2026-12-18 (#170, #177, #181, #202, #138, #116, #146,
+  #147, #148; reasons point to #224/#231). Owner rulings recorded in
+  #231: the candidate tool list per lot/operation is prepared by the
+  data platform and the scheduler only looks it up (REQ-F-27); hard
+  constraints must show zero violations while soft objectives are judged
+  by KPI comparison, hard rows cannot be switched off, and the
+  constraint-table configuration hash is pinned at acceptance
+  (REQ-C-15). The running scheduler and headline numbers above are
+  unchanged.
 
 Known open items from the 2026-12-14 audit (issue #211; P0-2 and Batch 1
 are closed): the unwired schema and validate scope above;
