@@ -344,12 +344,7 @@ class ConstraintTable(BaseModel):
     pack: PackMeta
 ```
 
-**开关语义。** `enabled=false` = 该行不参与判定（不是 unknown）。
-理由：开关是配置决策（这个 fab 不用这条规则），unknown 是数据缺失
-（规则在但判不了），两者混同会污染 unknown 计数，也让「关掉一条
-约束看 KPI 变化」的对照实验无法解释。停用行仍留在表里、进 pack
-hash，报告里列明本次运行停用了哪些行。硬约束行停用须在运行记录里
-显式声明，不许静默。
+**开关语义（2026-12-18 裁定口径更新，见 `SPEC-JDG-09`）。** 硬约束行原则上禁止关闭（生产加载器默认拒绝 `hardness="hard"` 且 `enabled=false`；仅在显式消融实验开关开启时允许停用并强制记入运行报告）。软约束行 `enabled=false` = 该行不参与目标罚分（不是 unknown），仍保留在表内并计入 pack hash；来源裁决产生的每 lot 每 ope 候选机台清单按 `REQ-F-27` / `SPEC-JDG-08` 归 L1 数据平台产出，L2 `M01` 仅消费清单执行掩码判定。
 
 **参数校验。** 每种 mechanism 有自己的 params schema（pydantic
 判别联合），表加载时全量校验：未知参数、类型错、必填缺失 → 加载

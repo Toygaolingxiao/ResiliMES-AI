@@ -79,6 +79,15 @@ class FamilyQueueState:
 
 
 @dataclass(frozen=True, slots=True)
+class FactEntry:
+    """Read-only fact entry attached from L1 cut/master data for judge <-> state wiring."""
+
+    namespace: str
+    key: Any
+    value: Any
+
+
+@dataclass(frozen=True, slots=True)
 class SchedulingState:
     """Immutable Sans-I/O scheduling state snapshot (BD-08, DD-STA-01)."""
 
@@ -88,6 +97,7 @@ class SchedulingState:
     tools: tuple[ToolCoreState, ...]
     families: tuple[FamilyQueueState, ...]
     heap: tuple[SimEvent, ...] = ()
+    facts: tuple[FactEntry, ...] = ()
 
     def lot_by_id(self, lot_id: str) -> LotCoreState:
         for lot in self.lots:
@@ -108,11 +118,18 @@ class SchedulingState:
         raise KeyError(f"Unknown family_id: {family_id!r}")
 
     def get_fact(self, namespace: str, key: Any, default: Any = None) -> Any:
-        """Read-only StateView adapter over core state."""
+        """Read-only StateView adapter over core state + attached L1 cut facts."""
+        for entry in self.facts:
+            if entry.namespace == namespace and entry.key == key:
+                return entry.value
         if namespace == "earliest_start":
             for lot in self.lots:
                 if lot.lot_id == key:
                     return lot.ready_ms
+        elif namespace == "m12_due_ms":
+            for lot in self.lots:
+                if lot.lot_id == key:
+                    return lot.due_ms
         return default
 
     def check_invariants(self) -> None:
