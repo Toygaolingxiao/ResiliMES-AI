@@ -9,7 +9,6 @@ from resilimes.priority import (
     OverrideRecord,
     apply_overrides,
     from_baseline,
-    revoke_override,
     urgency_key_of,
     validate_override,
 )
@@ -125,7 +124,7 @@ def test_rank_and_class_tier_overrides() -> None:
     assert view.lot(b.lot_id).band == b.band
 
 
-def test_expired_and_revoked_overrides_are_ignored() -> None:
+def test_expired_overrides_are_ignored() -> None:
     baseline = _small_baseline(2)
     target = baseline.lots[0]
     expired = OverrideRecord(
@@ -138,20 +137,109 @@ def test_expired_and_revoked_overrides_are_ignored() -> None:
         created_at=baseline.as_of - 100.0,
         expires_at=baseline.as_of,
     )
-    live = OverrideRecord(
-        override_id="ov-live",
-        lot_id=target.lot_id,
-        kind="band",
-        value="behind",
-        reason="still urgent",
-        operator="op.c",
-        created_at=baseline.as_of - 50.0,
-        expires_at=baseline.as_of + 50.0,
-    )
-    revoked = revoke_override(live, revoked_at=baseline.as_of - 1.0)
-    view = apply_overrides(baseline, [expired, revoked])
+    view = apply_overrides(baseline, [expired])
     assert view.lot(target.lot_id).override is None
     assert view.lot(target.lot_id).band == target.band
+
+
+def test_no_revocation_change_back_by_appending() -> None:
+    """Owner ruling 2026-12-19: no revoke; append a newer record to change back."""
+    import resilimes.priority as priority_pkg
+
+    assert not hasattr(priority_pkg, "revoke_override")
+    baseline = _small_baseline(2)
+    target = baseline.lots[0]
+    escalate = OverrideRecord(
+        override_id="ov-up",
+        lot_id=target.lot_id,
+        kind="band",
+        value="critical",
+        reason="customer escalation",
+        operator="op.c",
+        created_at=baseline.as_of - 50.0,
+    )
+    change_back = OverrideRecord(
+        override_id="ov-back",
+        lot_id=target.lot_id,
+        kind="band",
+        value=target.band,
+        reason="escalation over, back to baseline band",
+        operator="op.c",
+        created_at=baseline.as_of - 1.0,
+    )
+    # The whole log stays: both records present, newest wins.
+    view = apply_overrides(baseline, [escalate, change_back])
+    got = view.lot(target.lot_id)
+    assert got.band == target.band
+    assert got.override is not None
+    assert got.override.override_id == "ov-back"
+    # Order in the log does not matter; created_at decides.
+    view2 = apply_overrides(baseline, [change_back, escalate])
+    assert view2.lot(target.lot_id).override is not None
+    assert view2.lot(target.lot_id).override.override_id == "ov-back"
+    assert view2.content_hash == view.content_hash
+
+
+def test_anomalous_values_cannot_be_constructed() -> None:
+    """Schema/format is fixed at the door: bad values never enter the log."""
+    base = dict(
+        override_id="x",
+        lot_id="L1",
+        kind="band",
+        value="critical",
+        reason="probe",
+        operator="op",
+        created_at=0.0,
+    )
+    for bad in (
+        dict(created_at=float("nan")),
+        dict(created_at=float("inf")),
+        dict(created_at="0"),
+        dict(created_at=True),
+        dict(expires_at=float("nan")),
+        dict(expires_at=float("inf")),
+        dict(expires_at=-1.0),  # inverted window
+        dict(expires_at=0.0),  # empty window
+        dict(kind="rank", value=True),
+        dict(kind="rank", value="0"),
+        dict(kind="rank", value=-1),
+        dict(kind="class_tier", value=float("nan")),
+        dict(reason=""),
+        dict(operator=123),
+        dict(lot_id=""),
+    ):
+        with pytest.raises(ValueError):
+            OverrideRecord(**{**base, **bad})  # type: ignore[arg-type]
+
+
+def test_unknown_lot_override_is_refused_loudly() -> None:
+    baseline = _small_baseline(3)
+    plain = from_baseline(baseline)
+    ghost = OverrideRecord(
+        override_id="ov-ghost",
+        lot_id="NO-SUCH-LOT",
+        kind="band",
+        value="critical",
+        reason="typo in lot id",
+        operator="op.g",
+        created_at=baseline.as_of,
+    )
+    with pytest.raises(ValueError, match="NO-SUCH-LOT"):
+        apply_overrides(baseline, [ghost])
+    # Nothing was built or polluted: the plain view is unchanged and a
+    # subsequent valid application still works.
+    assert from_baseline(baseline).content_hash == plain.content_hash
+    target = baseline.lots[0]
+    ok = OverrideRecord(
+        override_id="ov-ok",
+        lot_id=target.lot_id,
+        kind="band",
+        value="critical",
+        reason="real lot",
+        operator="op.g",
+        created_at=baseline.as_of,
+    )
+    assert apply_overrides(baseline, [ok]).lot(target.lot_id).band == "critical"
 
 
 def test_newest_active_override_wins() -> None:
