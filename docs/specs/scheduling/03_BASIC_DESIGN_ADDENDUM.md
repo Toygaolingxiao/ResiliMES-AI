@@ -173,3 +173,153 @@ def validate(
 
 派工循环内：求解器提候选 → Engine.check → allowed 才 apply；
 advance 推进到下一事件时刻。validator 不走此循环，独立复算。
+
+## 8. 系统分层与 module 划分（BD-11 起，2026-12-18 裁定）
+
+依据：REQ-F-27（候选清单归数据平台）、REQ-C-15（硬软分界）、
+12 机制+约束表、旧册退役、多份实现留一删余、未来拆独立 module。
+本节定全系统分层与 module 边界；§3 的 `resilimes/scheduling/`
+包结构是 L2 的内部结构，不与本节冲突。
+
+总原则：
+
+1. **分层在上，分包在下。** 层是依赖规矩与契约，包/module 是
+   层内的实现单元。
+2. **层间只经断面契约交互**（typed schema 定义的不可变快照+事件），
+   module 之间不直接 import 对方内部。
+3. **主干纵向、消费并列。** L0→L1→L2→L3 是生产主干；解释与
+   viewer 是并列消费者，挂主干侧面。
+4. **时间尺度不是层。** planning/scheduling/dispatching 是 L3 内
+   三个时间尺度，共享 L2 判定；但 planning、priority、solve 是
+   三个独立 module，不因同层而合并。
+5. **拆分预埋。** 每层边界即未来独立 module 边界；L0 是唯一共享包。
+6. **两种优先度分开**（BD-13）。
+
+### 8.1 新增裁定
+
+| 编号 | 裁定 | 理由 |
+|---|---|---|
+| BD-11 | **分层定版**：主干 L0 契约→L1 data platform→L2 判定+状态→L3 计划与求解；解释（L4a）与 viewer（L4b）并列挂侧面，都是向下读的消费者，viewer 点选 lot 可选调解释，解释可独立 API；仿真器降为宿主（事件源），不是判定本体 | 依赖单向、层间只经断面；拆独立 module 的前提 |
+| BD-12 | **plan→priority→solve 单向**：plan 只出产品/订单级需要量、投料/产能配额与纳期目标，不算 lot tier/score/band/rank；priority 是独立系统，读 plan 目标+当前 WIP，内部计算并叠加可审计的人工 override，产出 lot priority；solve 只消费 lot priority，不自算 | priority 有自己的输入、计算与输出契约；人工调整是其核心功能 |
+| BD-13 | **两种优先度分开**：① lot priority——priority 周期算出、相对静态，是 scheduling 的输入，也供 dispatch 打分引用；② dispatch 实时分数——机台空出时 solve 对候选 lot 现算（critical ratio、setup 损失、batch 凑批、Q-time 风险），把①作为一项输入。①回答「这个 lot 本来多重要」，②回答「这一刻上哪个最划算」 | 混成一个 priority 会让静态重要性与现场状态互相污染 |
+| BD-14 | **多份实现留一删余**：同语义多份实现保留定版的一份，其余删除；每删一份先对拍证明等价 | 旧世界三套输入/四份派工/两份状态/三份 validator 是漂移源 |
+
+现代码偏离点（迁移第 4 步修）：PlanningBaseline 已落到 lot 单位
+并在 planning 内算完 tier/score/band/rank，priority 包再读一遍做
+override/policy，同一件事算两遍且 planning⇄priority 循环依赖。
+BD-12 把 lot 级计算全部收进 priority，plan 退回产品级。
+
+### 8.2 分层定义
+
+| 层 | 职责 | 不做什么 | 依赖 | 对外契约 |
+|---|---|---|---|---|
+| L0 契约 | typed schema 41 数据集、ID/时间表示、事件类型、约束表 schema | 任何业务逻辑 | 无 | schema 版本号+hash |
+| L1 data platform | 来源裁决（主数据/站点清单覆盖/资格/绑定）、产出干净断面、结果落存储、断面版本化 | 判定、派工 | L0 | 输入断面（每 lot 每 ope 候选机台清单、时间窗、Q 参数）/结果断面 |
+| L2 判定+状态 | 约束表判定（12 机制、三值、证据）、StateKernel 状态推进、validator 独立复判 | 挑动作（那是求解）、整理来源 | L0、L1 断面 | check/mask→证据；事件→新状态 |
+| L3 计划与求解 | plan（天/周，产品/订单级）、priority（lot 级优先度）、solve（scheduling 小时计划 + dispatching 分钟派工；规则/CP-SAT/RL） | 突破硬约束、改断面；plan 不算 lot tier/rank，priority 不挑机台，solve 不自算 lot priority | L0、L1 断面、L2 接口 | 产品级目标 → lot priority → 计划/派工决定+软罚构成 |
+| L4a 解释 | 读判定证据答为什么；LLM 只翻译 evidence | 编理由、改计划 | L0、L2 证据、L3 决定记录 | 问答 API（每句指回证据 id） |
+| L4b viewer/API | 甘特/layout/KPI 渲染、auth、对外 API | 算数、判定 | L0、L1 结果断面；可选调 L4a | HTTP API+页面 |
+| 宿主 | 仿真器：事件源与状态宿主，经 L1 adapters 接入 | 生产判定本体 | L0、L1 | 事件流 |
+
+```mermaid
+flowchart TB
+    subgraph side["并列消费者"]
+        EX["L4a explain 解释"]
+        VW["L4b viewer/API"]
+    end
+    L3["L3 plan → priority → solve"]
+    L2["L2 judge + state + validate"]
+    L1["L1 dataplat 数据平台"]
+    L0["L0 contracts 契约"]
+    HOST["simhost 仿真宿主"]
+    L3 --> L2 --> L1 --> L0
+    EX --> L2
+    VW --> L1
+    VW -.可选调用.-> EX
+    HOST --> L1
+```
+
+### 8.3 module 清单（11 个）
+
+| module | 层 | 职责 | 交互 | 拆分时带走/依赖 |
+|---|---|---|---|---|
+| contracts | L0 | schema+类型+事件 | 被所有人依赖 | 共享包，独立版本 |
+| dataplat | L1 | 来源裁决、断面生产/存储 | 读原始源→吐断面 | 带 adapters；依赖 contracts |
+| judge | L2 | 约束表+机制判定+证据 | 吃断面+候选动作→证据 | 依赖 contracts |
+| state | L2 | StateKernel 推进/快照/重放 | 吃事件→新状态 | 依赖 contracts |
+| validate | L2 | 独立复判结果 | 吃输入+结果断面→违规清单 | 依赖 contracts（可与 judge 分开部署保独立性） |
+| plan | L3 | 产品/订单级需求、投料量、产能配额、纳期目标；不落 lot tier/score/band/rank | 读需求/产能断面→产品级目标契约 | 依赖 contracts |
+| priority | L3 | 独立 priority system：plan 产品级需求翻译成 lot priority；结合 WIP/仕挂状态内部计算，叠加可审计人工 override | 读 plan 目标+WIP 断面+人工调整→lot priority 契约（周期更新） | 依赖 contracts；只认契约，不依赖 plan/solve 内部 |
+| solve | L3 | scheduling+dispatching 求解器；dispatch 实时打分在此算，lot priority 是其中一项输入 | 读断面+lot priority+judge mask→计划/决定 | 依赖 contracts+judge 接口；不自算 lot priority |
+| explain | L4a | 证据问答 | 读证据→答复 | 依赖 contracts |
+| viewer | L4b | 渲染+API+auth | 读结果断面；调 explain | 依赖 contracts |
+| simhost | 宿主 | 仿真事件源 | 吐事件/断面 | 依赖 contracts+dataplat adapters |
+
+关键关系：
+
+- **scheduling→dispatching**：scheduling 产出数小时计划（机台队列）；
+  dispatching 事件触发执行，偏离计划必须经 judge 硬判定并记录原因，
+  偏离率是健康指标。
+- **explain↔viewer**：并列。viewer 点选 lot 调 explain 问答；
+  explain 可独立 API 服务。两者都只向下读，互不依赖内部。
+- **data platform 枢纽**：所有 module 只和断面交互。来源换了只动
+  dataplat；候选清单整理永不回流 judge（REQ-F-27）。
+- **人工 override 审计**：priority 接收的人工调整必须留谁改、何时
+  改、改前改后。
+
+数据流：原始源（主数据/站点清单/仕挂/日历）→ dataplat 来源裁决
+→ 输入断面（hash 钉版）→ plan 产品级目标 → priority lot priority
+（+人工 override）→ solve 挑动作；judge 判定 / state 推进与 solve
+交互 → 计划/决定 → 结果断面落存储 → validate 独立复判（零违规
+只管硬行，REQ-C-15）→ viewer 渲染 / explain 证据问答。事件回流：
+机台空闲、lot 到达、故障、PM → state 推进 → 触发 dispatching
+重新决策；新断面滚动生成。
+
+### 8.4 现有 24 包归宿
+
+| 包 | 归宿 | 理由 |
+|---|---|---|
+| schema | contracts | 41 数据集契约本体 |
+| common | contracts（工具部分）/删（llm 部分并 explain） | 类型与工具 |
+| data, mdm | dataplat | 来源与主数据整理正是 L1 |
+| scheduling | judge+state | 约束表/机制/StateKernel 已在此 |
+| kernel | 删（aps/dispatch/score 并 solve，erp 并 dataplat） | 微型世界，与新核心重复 |
+| domain | 拆：checks→validate，cpsat→solve，gantt/kpis/loadmap→viewer 数据 | 混合包 |
+| dispatch | solve（留强规则一份） | dispatching 模式 |
+| planning | plan | 只保留产品/订单级目标；现 PlanningBaseline 里的 lot tier/score/band/rank 计算移出 |
+| priority | priority | 独立接收 lot priority 计算与人工 override；双向依赖拆掉，改为单向契约 plan → priority → solve |
+| optimize | solve（RL/CP-SAT/batching） | 求解器集合 |
+| engines | 删/并 solve（实验性部分） | 与 optimize 重复 |
+| explain | explain | 本体 |
+| insight | 并 explain | 与 explain 同语义两份 |
+| agents | 并 explain（brief/narrative/review）/删 orchestrator | LLM 编排归解释侧 |
+| llm | 并 explain | LLM 客户端 |
+| evidence | 并 explain/validate | 证据工具 |
+| api | viewer | 页面+API 本体 |
+| design | viewer（tokens）/validate（violations） | 拆分 |
+| i18n | viewer | 文案 |
+| timeline | viewer 数据 | 时间线模型 |
+| txn | dataplat（store）/state（engine） | 存储与事务 |
+| demo | 删（或 viewer 示例） | 演示 |
+| smt | simhost 宿主 | 仿真事件源，降级 |
+
+### 8.5 迁移顺序（九步，小步可验收）
+
+1. 补 judge↔state 事实面（get_fact 全量），registry 接真实状态
+   跑通——验收：四机制非 unknown。
+2. dataplat 输入桥：仿真数据→输入断面（含候选清单）——验收：
+   断面 schema 校验+hash。
+3. 影子 validate 对账：现有派工结果独立复判——验收：违规清单
+   与现网一致。
+4. plan/priority 拆分：plan 输出退回产品/订单级，lot
+   tier/score/band/rank 计算移入 priority，人工 override 审计字段
+   定版，删 planning⇄priority 循环——验收：plan 契约无 lot 级
+   字段；同一输入下 priority 输出 lot priority 可复算，override
+   可追溯。
+5. solve 接 judge mask 与 lot priority（强规则先行）——验收：
+   48h 对拍 KPI 逐位一致；dispatch 实时打分单独记录构成。
+6. state 切换为生产推进，仿真器降宿主——验收：事件重放等价。
+7. 清场：删 kernel/engines/demo、合并 insight/agents/llm→explain
+   ——每删一份先对拍（BD-14）。
+8. viewer/auth 补齐（#149）——验收：未授权写拒绝。
+9. 拆分预演：dataplat 独立进程跑通断面生产。
