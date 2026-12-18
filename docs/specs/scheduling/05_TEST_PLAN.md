@@ -100,3 +100,53 @@ tardiness 加权、Q-time 违规只计新开窗 missed 等），不另起口径�
 「零违规」只管硬约束；软约束看 KPI 对拍，两本账分开。验收时硬行
 配置 hash 钉版，关任何硬行须单独说明（硬行原则上不许关，见
 SPEC-JDG-09）；软行权重调整须记录在运行记录中。
+
+## 8. 旧 33 类边界测试清单（汲取自旧册 §3 各卡 Tests 与 §5）
+
+旧册每卡的 Tests 逐项映射到机制/行，作为 UT-01 每机制边界测试的
+用例清单；实现到哪一机制，就把该机制对应行的用例写成测试，不许
+只测等号漏掉缺失与重复实例。来源章节：旧册
+CONSTRAINT_SEMANTICS.md §3 各卡 Tests 行。
+
+| 旧类 | 机制 / 行 | 边界用例 |
+|---|---|---|
+| C01 | M04 `batch.lot_limit`/`batch.wafer_limit` | lot 限额、wafer 限额、等号、交错重叠批次分开查、wafer 数缺失 |
+| C02 | M08 `sync.pairing` | 伙伴缺失、伙伴重复使用、机台不合格、数量比 |
+| C03 | M03 `route.branch_return` | 正确返回、错误返回、无返回（视界末 incomplete）、嵌套分支 |
+| C04 | M07 `dedication.linked_steps` | 同机台、异机台、停机超阈 re-pin、部分路线（单关联步） |
+| C05 | M05 `tool_state.conditioning` | 等号触发、长间隔多 dummy、视界首 idle、dummy 越过下一产品 start |
+| C06 | M06→M01 `instruction.recipe` | 匹配、不匹配、过期、必填步缺失、指示冲突 |
+| C07 | M06→M01 `instruction.tool_set` | 单机台、集合、冲突取交集、过期、必填步缺失 |
+| C08 | M05 `tool_state.cumulative_pm` | 等号可开始、跨阈值做完后强制保养、初始超阈不死锁、保养与加工重叠、增量缺失 |
+| C09 | M01 `eligibility.qualification` | 合格、不合格、空集不可行、recipe 不在主数据 |
+| C10 | M01 `eligibility.tool_mode` | 可用、排除、多 port 聚合、模式不明 unknown |
+| C11 | M01 `eligibility.lot_lifecycle` | 终态 lot、活跃 lot、lot 不在主数据、生命周期词表别名归一 |
+| C12 | M01 `eligibility.location.*` | 各子规则、优先级冲突与被压制证据、allow 与 deny 分开、场所不明 |
+| C13 | M02 `window.hold` | 无限期 hold、release 前、等号、时刻畸形 |
+| C14 | M05 `tool_state.consumable` | 已装、需切换预留、不可切换、需求缺失（不靠名字猜） |
+| C15 | M01 `eligibility.inhibit` | 八种键形状（通用规则表非空列组合）、sublot 类型、lot 级例外、多规则命中、键未映射 |
+| C16 | M05 `tool_state.setup` | 重叠、恰好间隔、首件策略、数量查表边界、dummy 矩阵项 |
+| C17 | 数据层（M04 既有预留） | 冻结正确、机台被移、冻结事件缺失、他 lot 占冻结位、重复事件仍查 |
+| C18 | M02 `window.release` | release 前、等号、date-only 时区/日始策略、值畸形 |
+| C19 | M02 `window.planned_pm` | 窗内 start、窗前开始重叠入窗、窗末等号、相对分钟转换 |
+| C20 | M06→M12 `instruction.priority` | 顺序恰合、位移罚、未指示 lot 插入不失效、过期指示 |
+| C21 | M02 `window.calendar` | 非工作窗内、跨窗、边界相接、作用域日历不串用 |
+| C22 | M01+M02 `eligibility.alarm_deny` | 生效前、生效等号、生效后、已清除、通配、运行中不追溯（细节见机制稿 M01） |
+| C23 | M04 `capacity.parallel_batch` | 容量等号、重叠、半开交接、在制 lot 占容量 |
+| C24 | M06→M01 `instruction.location` | 场所匹配、不匹配、过期、场所不明、指示冲突 |
+| C25 | M04 角色变体 `capacity.segment_block` | follower 被挡、先行离开后放行、他 flow 不受挡、段未闭合 |
+| C26 | M03 `route.order_skip` | 顺序、等号、允许 skip、禁止 skip、步不在主数据 |
+| C27 | M11 `transfer.route_deny` | 允许、禁止、自环策略、allow-list 缺席、场所不明 |
+| C28 | M09 `timelag.qtime` | 等号、迟到、重复进入新 instance、有始无终、嵌套窗 |
+| C29 | M10 `aux.*` | 已指派、未指派、组别错、inactive、库存超容、跨机台重叠占用 |
+| C30 | M03 `route.rework_return` | 正确返回、错误返回、无返回、重复 rework 分帧 |
+| C31 | M07 `dedication.rework_return_tool` + 数据契约候选集 | 集内、集外、空集不可行、过期、必填步缺失；返工回原机台与 re-pin |
+| C32 | 数据层时长函数 | 恰合、容差边界、合批数量规则、dummy 时长表、fallback 带 provenance |
+| C33 | M11 `transfer.capacity` | 容量等号、超容、迟到（arrival 晚于下一步 start）、延迟出发、初始位置首搬、路线不明 |
+
+旧册 §5 验收条的搬运口径：每行约束有规格（机制稿）、实现状态、
+validator 规则与上表边界测试四件齐全才算落表完成；五方判定一致
+由 IT-04 验收；unknown 率与 pass 率分开报（ST-03）；约束 pack 带
+seed、参数 hash、密度、激活率、provenance，合成 pack 标注合成；
+硬约束违规经 validator 独立复算近零；Q-time 等硬行结果先于软
+KPI 增益报告。

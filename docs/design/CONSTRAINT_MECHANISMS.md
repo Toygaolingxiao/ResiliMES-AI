@@ -41,6 +41,27 @@
 - 旧编号：C06（recipe 维）、C07、C09、C10、C11（lot 维资格）、C12、
   C15、C22（带生效时间的负掩码）、C24、C27（路线维掩码）。
 
+**报警负掩码细节（汲取自旧册 §3 C22 卡）。** 行
+`eligibility.alarm_deny` 的判定对象是 (tool, lot pattern, recipe
+pattern) 三元匹配，时间维与 M02 共用同一生效区间：
+
+- 生效与等号：候选 start 严格晚于生效时刻、且早于清除时刻（若有）
+  时 denied。start 恰等于生效时刻按行内声明的边界策略判；未声明时
+  缺省放行，即生效视为发生在该 start 之后。start 恰等于清除时刻
+  放行（清除区间为半开，清除时刻起不再禁止）。
+- 清除：清除时刻可空；为空表示在本视界内不自动解除，只能由新的
+  清除记录结束。清除只影响清除时刻及以后的 start，不改写清除前
+  已判 denied 的证据。
+- 通配：pattern 语言显式声明；缺省只有 `*` 是通配符，其余字符按
+  字面匹配，不做隐含的正则或大小写折叠。需要其它通配语义时在行
+  参数里声明 pattern 语言，不靠 pattern 内容猜。
+- 不追溯：报警生效时已经在加工的事件不追溯 denied，只禁止生效后
+  新开始的匹配候选；已运行事件在证据里不记本行违规。
+- 畸形即 unknown：pattern 畸形或生效/清除时刻畸形时判定为 unknown
+  （生产口径按 denied 拦截、报告单独计数，见 §1 原则 4），不静默
+  当作无报警。畸形若在约束表加载期即可检出，按 §9 迁到加载失败
+  整表拒绝，不留到运行时逐候选 unknown。
+
 ### M02 时间窗掩码（time-window mask）
 
 - 输入：动作区间 `[start, end)`；一组时间窗，每窗声明语义：
@@ -498,11 +519,68 @@ params，调权重 = 改表不改代码。
 ## 旧册退役与汲取清单（2026-12-18 裁决）
 
 旧 33 类文档（CONSTRAINT_SEMANTICS.md）仅作开发途中参考，退役为
-历史归档，不再是语义基准。退役前汲取五样，不全盘搬运：
-C22 生效/清除/通配/不追溯/畸形 unknown 细节；33 类 Tests 清单；
-unknown 逐类触发条件（含迁到加载失败的迁移声明）；horizon 未完成
-报告格式与视界末二分；证据字段的实体与时刻。入口索引与分表中的
-旧编号引用随搬运处置。
+历史归档，不再是语义基准。退役前汲取五样，不全盘搬运。五样已搬
+（2026-12-18），落点如下，旧册只剩历史归档作用：
+
+| 汲取项 | 状态 | 落点 |
+|---|---|---|
+| C22 生效/清除/通配/不追溯/畸形 unknown 细节 | 已搬 | 本文件 §2 M01 报警负掩码细节 |
+| 33 类 Tests 清单 | 已搬 | `docs/specs/scheduling/05_TEST_PLAN.md` §8 |
+| unknown 逐类触发条件（含迁到加载失败的迁移声明） | 已搬 | 本文件 §9 |
+| horizon 未完成报告格式与视界末二分 | 已搬 | `docs/specs/scheduling/02_SYSTEM_SPEC_ADDENDUM.md` §7 |
+| 证据字段的实体与时刻 | 已搬 | 02 补遗 §7（SPEC-JDG-10）与 03 补遗 §4 Evidence 字段 |
+
+入口索引与分表中的旧编号引用随搬运处置：C 编号只作 `legacy_ids`
+追溯，不再作语义基准。
+
+## 9. unknown 逐类触发与加载失败迁移（汲取自旧册 §3 各卡 Unknown 行）
+
+旧册每卡一条 Unknown 触发条件，逐项映射如下。迁移声明：凡在约束表
+加载期即可检出的配置层问题——行参数里的 id 引用悬空、定义缺失、
+pattern/时间窗畸形、语义开关未声明——一律迁到**加载失败、整表
+拒绝**（与 §4 参数校验一致），不再运行时逐候选报 unknown；只有
+运行时事实缺失（状态、场所、计数、伙伴等随断面变化的数据）保留
+unknown。来源类行已按 SPEC-JDG-08 移出约束表归断面数据契约的，
+其空集/缺失处置按数据契约边界条款，不进本表判定。
+
+| 旧类 | 机制 / 行 | unknown 触发（旧册 §3） | 新处置 |
+|---|---|---|---|
+| C01 | M04 `batch.*_limit` | 限额或 wafer 数缺失 | 限额是行参数，缺失/畸形加载失败；成员 wafer 数是事实，缺失 unknown |
+| C02 | M08 `sync.pairing` | 伙伴定义或伙伴 lot 状态缺失 | 定义缺失加载失败；伙伴状态不明 unknown |
+| C03 | M03 `route.branch_return` | 分支定义缺失 | 加载失败（定义是配置） |
+| C04 | M07 `dedication.linked_steps` | 关联步定义缺失 | 加载失败 |
+| C05 | M05 `tool_state.conditioning` | max idle 或 dummy recipe 缺失 | 行参数/recipe 引用缺失加载失败 |
+| C06 | M06→M01 `instruction.recipe` | recipe id 畸形或不可解析 | 指示数据契约校验拒绝该指示并报来源；不静默放行 |
+| C07 | M06→M01 `instruction.tool_set` | 指定机台不在主数据 | 同上，指示校验拒绝 |
+| C08 | M05 `tool_state.cumulative_pm` | 增量、阈值或初始计数器缺失 | 阈值是行参数，缺失加载失败；增量表缺项与初始计数器是事实/主数据，unknown |
+| C09 | M01 `eligibility.qualification` | recipe 不在资格主数据 | unknown（空集是 denied/不可行，与缺失区分，见 M01） |
+| C10 | M01 `eligibility.tool_mode` | 模式或聚合规则缺失 | 聚合规则未声明加载失败；机台模式不明 unknown |
+| C11 | M01 `eligibility.lot_lifecycle` | lot 不在 lot 主数据 | unknown（数据契约侧先行拦截时按契约报） |
+| C12 | M01 `eligibility.location.*` | 场所或规则目标缺失 | 规则目标悬空加载失败；机台场所不明 unknown |
+| C13 | M02 `window.hold` | hold 数据畸形（含 release 时刻无效） | unknown（事实数据畸形，不当作已 release） |
+| C14 | M05 `tool_state.consumable` | recipe 耗材需求缺失 | unknown（不从 recipe 名字猜需求） |
+| C15 | M01 `eligibility.inhibit` | 规则键未映射或所选 recipe 未映射 | 规则键未映射加载失败；候选所选 recipe 未映射 unknown |
+| C16 | M05 `tool_state.setup` | setup 或 interval 表项缺失 | unknown，除非行参数声明缺项为零 |
+| C17 | 数据层（M04 既有预留） | 绑定机台或实际开始时刻缺失 | 断面完整性检查拒绝/报告，不进派工判定 |
+| C18 | M02 `window.release` | release 时间戳畸形 | unknown；date-only 须声明时区与日始规则，未声明按畸形处理 |
+| C19 | M02 `window.planned_pm` | 窗口不可解析 | 加载失败（日历是配置） |
+| C20 | M06→M12 `instruction.priority` | 指示目标缺失 | 指示校验拒绝该指示；软目标不产生 unknown 拦截 |
+| C21 | M02 `window.calendar` | 声明作用域的日历缺失 | 加载失败（作用域已声明而日历不在表/主数据） |
+| C22 | M01+M02 `eligibility.alarm_deny` | pattern 或报警时刻畸形 | 加载期可检出的畸形整表拒绝；运行时下发的报警记录畸形 unknown（见 M01 报警细节） |
+| C23 | M04 `capacity.parallel_batch` | 容量缺失 | 行参数缺失加载失败 |
+| C24 | M06→M01 `instruction.location` | 机台场所缺失 | unknown（无指示是不参与交集，与场所有指示但不明区分） |
+| C25 | M04 角色变体 `capacity.segment_block` | 先行 lot 身份或段步集合缺失 | 段步集合缺失加载失败；先行身份不明 unknown |
+| C26 | M03 `route.order_skip` | 步不在路线主数据 | unknown（不删除该步蒙混） |
+| C27 | M11 `transfer.route_deny` | 路线表语义或场所缺失 | allow/deny 语义未声明加载失败；目的地场所不明 unknown |
+| C28 | M09 `timelag.qtime` | 区步映射缺失 | 加载失败（映射是行参数引用） |
+| C29 | M10 `aux.*` | 资源组或容量缺失 | 组定义/容量参数缺失加载失败；具体资源不明 unknown，永不放行 |
+| C30 | M03 `route.rework_return` | rework 定义缺失 | 加载失败 |
+| C31 | M07 `dedication.rework_return_tool`；候选集覆盖归数据契约 | 候选机台不在主数据 | 数据契约校验拒绝/报告；空集是不可行不是无限制 |
+| C32 | 数据层时长函数 | 周期数据或数量缺失 | unknown，除非声明 fallback 且带 provenance 记录 |
+| C33 | M11 `transfer.capacity` | 路线时间或容量缺失 | unknown（路线不明不是零时间）；容量为行参数时缺失加载失败 |
+
+计数口径不变：保留为 unknown 的，生产派工按 denied 拦截，报告
+单独计数，不与业务违规合并（§1 原则 4）。
 
 ## 待确认（助手建议方向，未裁决）
 

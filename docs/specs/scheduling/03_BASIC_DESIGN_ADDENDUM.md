@@ -82,6 +82,14 @@ class Evidence:
     expected: str
     actual: str
     legacy_ids: tuple[str, ...]
+    # 实体与时刻（汲取自旧册 §1 证据字段与 §2 候选动作/状态）：
+    # entities 按机制取适用项，如 lot/步/机台/recipe/场所、合批成员、
+    # 伙伴 lot、辅助资源个体、搬运路线；不适用项不填，不填占位值。
+    entities: tuple[tuple[str, str], ...]  # (实体种类, 实体 id)
+    action_start_ms: int  # 候选动作区间 [start, end)
+    action_end_ms: int
+    basis_at_ms: int | None  # 判定依据事件时刻：生效/清除、release、
+    # 开窗/截止等；无单一依据时刻时为 None，不填 0 冒充
 
 
 @dataclass(frozen=True)
