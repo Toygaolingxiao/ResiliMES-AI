@@ -11,7 +11,6 @@ from resilimes.priority.bands import BANDS, band_index, band_of
 from resilimes.priority.override import (
     OverrideRecord,
     active_override,
-    revoke_override,
     validate_override,
 )
 from resilimes.priority.policy import (
@@ -47,7 +46,6 @@ __all__ = [
     "from_baseline",
     "plan_lot_priority",
     "priority",
-    "revoke_override",
     "tiered_key",
     "urgency_key_of",
     "validate_override",
