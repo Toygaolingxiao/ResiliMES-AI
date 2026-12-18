@@ -4,7 +4,7 @@
 
 The user is a fab shift lead. A schedule over 1,313 tools, 2,156 lots and 264 Q-time limits cannot be read on the floor, so people override it, often by filling an idle gap that was protecting a downstream Q-time window. ResiliMES answers "why is this lot here, why is this tool idle?" from the decision record, right on the Gantt, before anyone overrides.
 
-## Status as of 2026-12-18 (main `477a6f6`)
+## Status as of 2026-12-18 (after #230/#231/#232)
 
 The running scheduler is the rule kernel described below; its headline
 numbers are CI-locked (published book, seeds 1–3, 7 days: 71 avoidable
@@ -51,9 +51,12 @@ contract, not current runtime behaviour:
   #231: the candidate tool list per lot/operation is prepared by the
   data platform and the scheduler only looks it up (REQ-F-27); hard
   constraints must show zero violations while soft objectives are judged
-  by KPI comparison, hard rows cannot be switched off, and the
-  constraint-table configuration hash is pinned at acceptance
-  (REQ-C-15). The running scheduler and headline numbers above are
+  by KPI comparison (REQ-C-15); hard rows cannot be switched off
+  (SPEC-JDG-09) and the hard-row configuration hash is pinned at
+  acceptance (05_TEST_PLAN §7). Five further items remain pending
+  confirmation, not decided — including restoring M09 missing-data
+  verdicts from silent `allowed` to `unknown` — see the pending list
+  in CONSTRAINT_MECHANISMS.md and the open audit #229. The running scheduler and headline numbers above are
   unchanged.
 
 Known open items from the 2026-12-14 audit (issue #211; P0-2 and Batch 1
