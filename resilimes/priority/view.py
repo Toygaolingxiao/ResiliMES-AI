@@ -8,6 +8,7 @@ With empty policy and no overrides, band/rank match
 from __future__ import annotations
 
 import hashlib
+import math
 from collections.abc import Iterable, Sequence
 from dataclasses import asdict, dataclass
 from typing import Any
@@ -206,12 +207,30 @@ def from_baseline(
     policy: PriorityPolicyPack | None = None,
     as_of: float | None = None,
 ) -> PriorityView:
-    """Freeze a PriorityView from baseline, optional shift policy, and overrides."""
+    """Freeze a PriorityView from baseline, optional shift policy, and overrides.
+
+    Every override must name a lot that exists in the baseline: an unknown
+    lot_id raises ``ValueError`` before anything is built, instead of the
+    record being silently dropped (owner ruling 2026-12-19).
+    """
     moment = baseline.as_of if as_of is None else as_of
+    if (
+        isinstance(moment, bool)
+        or not isinstance(moment, (int, float))
+        or not math.isfinite(moment)
+    ):
+        raise ValueError(f"as_of must be a finite number, got {moment!r}")
     pack = empty_policy() if policy is None else validate_policy(policy)
     records: tuple[OverrideRecord, ...] = tuple(overrides or ())
     for record in records:
         validate_override(record)
+    known_lots = {item.lot_id for item in baseline.lots}
+    unknown = sorted({record.lot_id for record in records} - known_lots)
+    if unknown:
+        raise ValueError(
+            f"override lot_id not in baseline: {', '.join(unknown)}; "
+            "refusing to drop the record silently"
+        )
 
     lots = tuple(
         _apply_policy_and_override(

@@ -104,17 +104,38 @@ def test_policy_changes_content_hash() -> None:
 
 
 def test_policy_mappings_are_frozen_and_hash_is_checked() -> None:
-    baseline = _small_baseline(4)
     policy = build_policy(
         policy_id="policy/frozen",
         band_floor_by_class={"normal": "critical"},
     )
     with pytest.raises(TypeError):
         policy.band_floor_by_class["hot"] = "critical"  # type: ignore[index]
-    stale = PriorityPolicyPack(
-        policy_id="policy/frozen",
-        band_floor_by_class={"normal": "critical", "hot": "critical"},
-        content_hash=policy.content_hash,
-    )
+    # A supplied hash that does not match the contents is refused at
+    # construction: a forged-hash pack cannot exist (owner ruling 2026-12-19).
     with pytest.raises(ValueError, match="content_hash"):
-        from_baseline(baseline, policy=stale)
+        PriorityPolicyPack(
+            policy_id="policy/frozen",
+            band_floor_by_class={"normal": "critical", "hot": "critical"},
+            content_hash=policy.content_hash,
+        )
+
+
+def test_policy_construction_validates_and_freezes() -> None:
+    # Mutable input is copied: later mutation does not reach the pack.
+    bands = {"normal": "critical"}
+    pack = PriorityPolicyPack(policy_id="policy/copy", band_floor_by_class=bands)
+    bands["hot"] = "critical"
+    assert dict(pack.band_floor_by_class) == {"normal": "critical"}
+    assert pack.content_hash.startswith("sha256:")
+    # Out-of-domain values cannot be constructed at all.
+    for bad in (
+        dict(class_tier_ceil_by_class={"normal": -5}),
+        dict(class_tier_ceil_by_class={"normal": True}),
+        dict(class_tier_ceil_by_class={"normal": float("nan")}),
+        dict(band_floor_by_class={"normal": "urgent"}),
+        dict(band_floor_by_class={"": "critical"}),
+        dict(policy_id=""),
+        dict(content_hash="sha256:forged"),
+    ):
+        with pytest.raises(ValueError):
+            PriorityPolicyPack(**{"policy_id": "policy/bad", **bad})  # type: ignore[arg-type]
