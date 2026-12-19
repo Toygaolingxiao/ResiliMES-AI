@@ -10,8 +10,9 @@ import heapq
 from dataclasses import replace
 from typing import Any
 
-from ..constraints.protocol import CandidateAction
-from ..types.common import Lifecycle
+from resilimes.contracts.common import Lifecycle
+from resilimes.judge.protocol import CandidateAction
+
 from .events import EventKind, SimEvent
 from .model import (
     FactEntry,

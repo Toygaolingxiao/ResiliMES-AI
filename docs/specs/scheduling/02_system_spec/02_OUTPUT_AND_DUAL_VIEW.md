@@ -1,9 +1,9 @@
 # 第 2 册 · 输出契约与双视角式样（ScheduleOutput & Dual Views）
 
-> **状态（2026-12-15）**：本规格已随 PR #215 合并进 `main`，契约版本为单一 `scheduling.io/v2`；23 份分表覆盖 `resilimes/schema/catalog.py` 的 41 个数据集（typed schema，#209），约束语义以 `docs/design/CONSTRAINT_MECHANISMS.md`（12 机制 + 约束表）为准，旧 33 类编号只作 legacy 追溯。本文件是契约层规格，不表示引擎已逐行实现约束表，也不表示 typed schema 已配线到生产消费者；实现状态以 Issue #211 为准。
+> **状态（2026-12-19）**：模块边界以 `docs/ARCHITECTURE.md` 为准。契约版本为单一 `scheduling.io/v2`；23 份分表覆盖 `resilimes/schema/catalog.py` 的 41 个数据集。约束语义以 12 机制 + 约束表为准，旧 33 类编号只作 legacy 追溯。本文件是系统式样，不表示规则 `schedule()` 已写出完整机台时间轴。
 
-- **所属规格**：`SCHED-SS-v2.3` / 第 2 册（契约版本 `scheduling.io/v2`）
-- **覆盖要件**：`REQ-F-08~12`、`REQ-NF-02`
+- **所属规格**：`SCHED-SS-v2.4` / 第 2 册（契约版本 `scheduling.io/v2`）
+- **覆盖要件**：`REQ-F-08~12`、`REQ-F-24`、`REQ-NF-02`
 - **协同基线**：`resilimes/schema/catalog.py` 输出表（`schedule_events`、`aux_resource_events`），本规格以 `v2` 为主并完整吸收 `v1` 全部 25 列
 
 ---
@@ -28,7 +28,7 @@
 
 ## 2. `ScheduleOutput` 顶层结构（`scheduling.io/v2`）
 
-`ScheduleOutput` 包含 **8 个不可变区块**（完整伴随表字段见 [22_output_audit_and_summary.md](./tables/22_output_audit_and_summary.md)）：
+`ScheduleOutput` 包含 **8 个不可变区块**（完整伴随表字段见 [22_output_audit_and_summary.md](./tables/22_output_audit_and_summary.md)）。现行 `resilimes/contracts/output.py` 已按这 8 块落地。规则 `schedule()` 在构造接通前可以只填 `meta`、`unscheduled`、`provenance`，其余块为空，计划保持 `DRAFT`。空双视图不得标为 `ACTIVE`。
 1. `meta`（计划元信息：`plan_id = YYYYMMDDHHMMSS_mmm`、`parent_plan_id`、`snapshot_id`、`input_hash`、`issued_at_ms`、`valid_until_ms`、`renew_count`、`status`、`engine_mode`、`reject_reason`）
 2. `tool_schedules`（**`what-next` 机台时间轴与作业队列视图**）
 3. `lot_plans`（**`where-next` 批次流向与搬送计划视图**）
@@ -36,13 +36,13 @@
 5. `qtime_audit`（Q-time 窗口预测松弛与状态审计，含视界末 `LIVE_AT_HORIZON`）
 6. `unscheduled`（未排入批次实例 `(lot_id, step_id, pass_count)` 清单与原因码）
 7. `diff` & `metrics`（相对上版近期窗口变动率、全视界变动率、物理二次搬送次数、外置统一评分与预期 KPI）
-8. `provenance`（求解来源、耗时、退回原因与 P5 三档证据标注）
+8. `provenance`（求解来源、耗时、退回原因与 explain 三档证据标注）
 
 ---
 
 ## 3. `what-next` 视图：`tool_schedules[]`（机台时间轴）
 
-每台机台一条 `ToolSchedule(tool_id, tool_group_id, events[])`，其中 `events` 覆盖机台在 `[as_of_ms, as_of_ms + horizon_ms)` 内的所有占用事件（含 `IN_PROCESS / FROZEN / PLANNED / SETUP / PM / DOWN / BLOCKED`），按 `(starts_at_ms, unit_id, event_id)` 升序排列。P3 派工消费 `what-next` 时，过滤 `event_kind ∈ {"FROZEN", "PLANNED"}` 及对应 `unit_id` 取队首作业。
+每台机台一条 `ToolSchedule(tool_id, tool_group_id, events[])`，其中 `events` 覆盖机台在 `[as_of_ms, as_of_ms + horizon_ms)` 内的所有占用事件（含 `IN_PROCESS / FROZEN / PLANNED / SETUP / PM / DOWN / BLOCKED`），按 `(starts_at_ms, unit_id, event_id)` 升序排列。读取 `what-next` 计划视图时，过滤 `event_kind ∈ {"FROZEN", "PLANNED"}` 及对应 `unit_id` 取队首作业。该视图供 Gantt 与 `validate` 使用。
 
 ### `ToolScheduleEvent` 字段定义
 | 字段 | 类型 | 必填 | 值域与说明 |
@@ -82,7 +82,9 @@
 | `second_transport_cause` | `enum \| null` | 否 | `is_physical_second_transport == true` 时必填：`"tool_down" \| "pm" \| "qtime_emergency" \| "hot_lot" \| "hold" \| "eligibility" \| "manual_override" \| "other" \| "replan"` |
 | `is_unjustified_retarget` | `bool` | 是 | 上一版为 `LOCKED`、本轮改派目标机台且**不在** `carry_over.unfrozen_events` 合法解冻名单中时为 `true`（合法生效计划必为 `false`） |
 
-### 双视图一致性强制规则（`validate_output` 必检）
+### 双视图一致性强制规则（`validate.validate_output` 必检）
+
+现行 `validate` 已核对：输出 `input_hash` / `snapshot_id` 与断面一致；生产事件区间非空；`lot_ids` 与 `lot_members` 同序；双视图生产实例集合与字段相等；`unscheduled` 与已排实例互斥。下列 4 条是目标必检，硬约束全量复算见补遗 SPEC-VAL-02。
 1. **生产实例双射**：`tool_schedules` 中所有 `event_kind ∈ {"IN_PROCESS", "FROZEN", "PLANNED"}` 展开 `event.lot_members` 得到的 `(m.lot_id, m.step_id, m.pass_count)` 集合，与 `lot_plans` 中同类事件的 `(lot_id, step_id, pass_count)` 集合必须完全相等且无重复（天然支持跨产品/跨工序合批与 24h–72h 内返工重入同一步）。
 2. **字段相等**：任意匹配项的 `load_id`、`tool_id == target_tool_id`、`unit_id == target_unit_id`、`event_kind`、`starts_at_ms`、`ends_at_ms` 必须完全相等。
 3. **搬送衔接**：相邻生产段之间若 `from_location_id != to_location_id`，必须存在对应 `TRANSFER` 段且满足 `prev.ends_at_ms <= transfer.starts_at_ms` 与 `transfer.ends_at_ms <= next.starts_at_ms`。

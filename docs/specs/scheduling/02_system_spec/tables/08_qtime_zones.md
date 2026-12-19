@@ -1,6 +1,6 @@
 # 分表 08 · Q-time 规则定义表（`qtime_zones.parquet`）
 
-> **状态（2026-12-15）**：本规格已随 PR #215 合并进 `main`，契约版本为单一 `scheduling.io/v2`；23 份分表覆盖 `resilimes/schema/catalog.py` 的 41 个数据集（typed schema，#209），约束语义以 `docs/design/CONSTRAINT_MECHANISMS.md`（12 机制 + 约束表）为准，旧 33 类编号只作 legacy 追溯。本文件是契约层规格，不表示引擎已逐行实现约束表，也不表示 typed schema 已配线到生产消费者；实现状态以 Issue #211 为准。
+> **状态（2026-12-19）**：模块边界以 `docs/ARCHITECTURE.md` 为准。契约版本为单一 `scheduling.io/v2`；23 份分表覆盖 `resilimes/schema/catalog.py` 的 41 个数据集。约束语义以 12 机制 + 约束表为准。`what-next` / `where-next` 是 `ScheduleOutput` 的两个视图。本文件是分表字段定义，不表示规则 `schedule()` 已写出完整机台时间轴。
 
 - **表名**：`qtime_zones`（以 `v2` 四锚点 + 链式/嵌套设计为主，吸收 `catalog.py` v1 字段；`v1` 导入映射：`start_sequence → origin_sequence`、`end_sequence → target_sequence`、`queue_limit_s * 1000 → limit_ms`、`anchor_mode` 按源系统声明填充）
 - **类别**：静态主数据（独立 Parquet 文件 + 内存只读缓存；排程器查询尚未打开的未来 Q-time 约束，已打开的计时器单独存放在分表 13 `active_qtimes`）
@@ -27,7 +27,7 @@
 | `queue_limit_s` | 最大允许间隔（秒，`v1` 列） | `duration_s` (`int64`) | `int \| None` | — | 是 | `v1` | `> 0` 或 `null` | 保留 `v1` 列；若未填 `limit_ms` 则按 `* 1000` 换算 | `14400` |
 | `limit_ms` | 最大允许间隔（毫秒） | `int64` | `int` | — | 否 | `v2` | `> 0`（毫秒） | Q-time 上限（如 4 小时 = `14_400_000`） | `14400000` |
 | `anchor_mode` | 计时起止锚点 | `id` | `str` | — | 否 | `v2` | `"END_TO_START" \| "END_TO_END" \| "START_TO_START" \| "START_TO_END"` | 决定计时公式：<br>• `END_TO_START`：`target.starts_at - origin.ends_at <= limit`（SMT2020 默认）<br>• `END_TO_END`：`target.ends_at - origin.ends_at <= limit`<br>• `START_TO_START`：`target.starts_at - origin.starts_at <= limit`<br>• `START_TO_END`：`target.ends_at - origin.starts_at <= limit` | `"END_TO_START"` |
-| `kind` | 窗口拓扑类型 | `id` | `str` | — | 否 | `v2` | `"single" \| "nested" \| "chained" \| "overlapping"` | 供约束图传播与 P5 解释使用 | `"chained"` |
+| `kind` | 窗口拓扑类型 | `id` | `str` | — | 否 | `v2` | `"single" \| "nested" \| "chained" \| "overlapping"` | 供约束图传播与 explain 解释使用 | `"chained"` |
 | `parent_rule_id` | 嵌套父窗规则 ID | `id` | `str \| None` | FK → `qtime_zones.rule_id` | 是 | `v2` | 可空 | 嵌套场景下指向外层父窗（如 `ope1→2` 指向 `ope1→3`） | `"QT-A28-1TO3"` |
 | `chain_id` | 所属 Q-time 链 ID | `id` | `str \| None` | — | 是 | `v2` | 可空 | 首尾相接的多段共享同一 `chain_id`，用于入口在制上限 `release_caps` 管控 | `"CHAIN-A28-L1"` |
 | `chain_index` | 链内段序号 | `int32` | `int` | — | 否 | `v2` | `>= 0`（单窗为 `0`） | 链内从 0 递增的顺序号 | `0` |

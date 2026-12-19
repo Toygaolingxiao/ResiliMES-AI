@@ -1,6 +1,6 @@
 # 分表 18 · 键合、分支、返工与跳步规则表（`v2 预留` · 5 张 `catalog.py` 表）
 
-> **状态（2026-12-15）**：本规格已随 PR #215 合并进 `main`，契约版本为单一 `scheduling.io/v2`；23 份分表覆盖 `resilimes/schema/catalog.py` 的 41 个数据集（typed schema，#209），约束语义以 `docs/design/CONSTRAINT_MECHANISMS.md`（12 机制 + 约束表）为准，旧 33 类编号只作 legacy 追溯。本文件是契约层规格，不表示引擎已逐行实现约束表，也不表示 typed schema 已配线到生产消费者；实现状态以 Issue #211 为准。
+> **状态（2026-12-19）**：模块边界以 `docs/ARCHITECTURE.md` 为准。契约版本为单一 `scheduling.io/v2`；23 份分表覆盖 `resilimes/schema/catalog.py` 的 41 个数据集。约束语义以 12 机制 + 约束表为准。`what-next` / `where-next` 是 `ScheduleOutput` 的两个视图。本文件是分表字段定义，不表示规则 `schedule()` 已写出完整机台时间轴。
 
 - **实现期标注**：**`v2 预留`**（`rework_rules` 与 `step_skip_rules` 在 v1 仅做简化适配；`bonding_*`、`branch_rules` 仅保留 Schema 与空表兼容，v1 编码期不实现复杂约束逻辑）
 - **基线定义**：严格按 `resilimes/schema/catalog.py` 精确列定义（所有表均含 `snapshot_id: id (not null)` 与 `source_row_hash: string (nullable)` 审计列）

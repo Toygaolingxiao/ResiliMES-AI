@@ -4,8 +4,9 @@ from __future__ import annotations
 
 import pytest
 
-from resilimes.scheduling.constraints import CandidateAction
-from resilimes.scheduling.state import (
+from resilimes.contracts import Lifecycle, LoadLotMember
+from resilimes.judge import CandidateAction
+from resilimes.state import (
     EventKind,
     FamilyQueueState,
     InvariantViolationError,
@@ -21,7 +22,6 @@ from resilimes.scheduling.state import (
     snapshot_state,
     state_hash,
 )
-from resilimes.scheduling.types import Lifecycle, LoadLotMember
 
 
 def _initial_state() -> SchedulingState:

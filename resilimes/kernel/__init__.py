@@ -1,5 +1,5 @@
-"""Scoring helpers beside the public scheduler.
+"""Lot scoring helpers used by SMT planning and dispatch.
 
-``schedule_plant`` remains the book ``/api/intents/confirm`` commits.
-Locks and the plant snapshot live on ``resilimes.txn``, not in this package.
+The unused sample-bay APS / ERP / choose() modules were removed.
+``kernel.score`` remains because ``smt`` and ``planning`` still import it.
 """

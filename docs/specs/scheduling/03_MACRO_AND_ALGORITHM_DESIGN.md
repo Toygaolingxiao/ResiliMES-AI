@@ -1,10 +1,10 @@
 # 03B · 全厂宏观运转与排程算法基本设计（Macro Operation & Scheduling Algorithms）
 
-> **状态（2026-12-18）**：本文件补齐阶段 1–3 在 **全厂宏观流动控制（Macro）**、**具体排程算法逻辑（Rule / Batch / CP-SAT）** 与 **Macro–Micro 分层 DRL 架构** 上的设计空白，作为 [03_BASIC_DESIGN.md](./03_BASIC_DESIGN.md) 与 [03_BASIC_DESIGN_ADDENDUM.md](./03_BASIC_DESIGN_ADDENDUM.md) 的配套设计，直接指导阶段 5 实装（Slice 2–4）与论文对照实验（#205 / #206 / #224）。约束层一律采用 `M01–M12` 机制与可配置约束表。
+> **状态（2026-12-19）**：模块边界以 [`docs/ARCHITECTURE.md`](../../ARCHITECTURE.md) 为准。本文件补齐阶段 1–3 在 **全厂宏观流动控制（Macro）**、**具体排程算法逻辑（Rule / Batch / CP-SAT）** 与 **Macro–Micro 分层 DRL 架构** 上的设计空白，作为 [03_BASIC_DESIGN.md](./03_BASIC_DESIGN.md) 与 [03_BASIC_DESIGN_ADDENDUM.md](./03_BASIC_DESIGN_ADDENDUM.md) 的配套设计。约束层一律采用 `M01–M12` 机制与可配置约束表。`what-next` / `where-next` 是 `ScheduleOutput` 的两个视图。
 
 - **文档编号**：`SCHED-MA-v1.0`（契约版本 `scheduling.io/v2`）
-- **日期**：2026-12-18
-- **关联文档**：[PRODUCT_ARCHITECTURE.md](../../PRODUCT_ARCHITECTURE.md)、[01_REQUIREMENTS.md](./01_REQUIREMENTS.md)、[03_BASIC_DESIGN.md](./03_BASIC_DESIGN.md)、[03_BASIC_DESIGN_ADDENDUM.md](./03_BASIC_DESIGN_ADDENDUM.md)、[04_DETAIL_DESIGN.md](./04_DETAIL_DESIGN.md)、[CONSTRAINT_MECHANISMS.md](../../design/CONSTRAINT_MECHANISMS.md)
+- **日期**：2026-12-19
+- **关联文档**：[ARCHITECTURE.md](../../ARCHITECTURE.md)、[01_REQUIREMENTS.md](./01_REQUIREMENTS.md)、[03_BASIC_DESIGN.md](./03_BASIC_DESIGN.md)、[03_BASIC_DESIGN_ADDENDUM.md](./03_BASIC_DESIGN_ADDENDUM.md)、[04_DETAIL_DESIGN.md](./04_DETAIL_DESIGN.md)、[CONSTRAINT_MECHANISMS.md](../../design/CONSTRAINT_MECHANISMS.md)
 
 ---
 
@@ -16,26 +16,26 @@
 
 ```mermaid
 flowchart TB
-    subgraph L0["日 / 周级: P1 长期计划 (Planning)"]
+    subgraph L0["日 / 周级: plan 长期计划"]
         P1["交期承诺 + 投料基线 + 全路线 step_due"]
     end
 
-    subgraph L1["小时 / 班次级: P4 优先度 + L1 宏观流控 (Macro Flow Control)"]
-        P4["P4 PriorityView (急缓档位 + 人工覆盖)"]
-        REL["L1 投料控制 (虚拟负荷 / 防瓶颈饥饿)"]
+    subgraph L1["小时 / 班次级: priority + 宏观流控"]
+        P4["priority PriorityView (急缓档位 + 人工覆盖)"]
+        REL["投料控制 (虚拟负荷 / 防瓶颈饥饿)"]
         WIP["全厂 WIP 剖面平衡 + 动态瓶颈 DBR 标定"]
     end
 
-    subgraph L2["5 分钟 / 事件级: P2 短期滚动排程 (Scheduling)"]
+    subgraph L2["5 分钟 / 事件级: schedule 短期滚动排程"]
         CUT["CutBuilder (7 步不可变断面)"]
-        ENG["ConstraintEngine (M01-M12 统一三值判定)"]
-        SOL["Scheduler (Rule / Hybrid CP-SAT / 分层 DRL)"]
-        VAL["独立 Validator + 外置评分 + 8 场景状态机"]
+        ENG["judge (M01-M12 统一三值判定)"]
+        SOL["schedule (Rule / Hybrid CP-SAT / 分层 DRL)"]
+        VAL["独立 validate + 外置评分 + 8 场景状态机"]
     end
 
-    subgraph L3["秒级事件: P3 实时派工 (RTD)"]
-        RTD["DispatchConsumer (what-next 队首 + 现场硬复核)"]
-        MCS["where-next 搬送 + Port 锁口"]
+    subgraph L3["计划视图"]
+        VIEW["ScheduleOutput: what-next / where-next"]
+        MCS["TRANSFER 段与目标机台"]
     end
 
     P1 -->|"step_due 缓存 + 投料池"| P4
@@ -46,10 +46,10 @@ flowchart TB
     CUT --> SOL
     ENG --> SOL
     SOL --> VAL
-    VAL -->|"ACTIVE 双视图计划 (带有效期)"| RTD
+    VAL -->|"ACTIVE 双视图计划 (带有效期)"| VIEW
     VAL -->|"锁定搬送计划"| MCS
-    RTD -->|"偏离计数 / deviation_burst / tool_down"| CUT
-    RTD -->|"ScheduleFeedback (实际稼动/交期缺口/瓶颈漂移)"| WIP
+    VIEW -->|"计划过期 / tool_down / 人工重排"| CUT
+    HOSTFB["simhost 实绩汇总"] -->|"交期缺口/瓶颈漂移"| WIP
     WIP -->|"班次/日级交期缺口与产能偏差"| P1
 ```
 
@@ -57,24 +57,24 @@ flowchart TB
 
 | 层级 | 触发节拍 | 决策对象 | 防震荡机制（避免上下层互打） |
 |---|---|---|---|
-| **P1 长期计划** | 每日 1 次（重大产能变动重算） | 投料池、全路线 `step_due` | 只接收日/班次级汇总缺口，不响应分钟级抖动 |
-| **P4 优先度** | 随 P1 更新 + 人工事件覆盖 | `band`、`urgency_key`、人工覆盖 | 人工覆盖强制带 `override_expires_at_ms`，到期自动回退 |
-| **L1 宏观流控** | 每 30 分钟或每班次（可配与 P2 同步计算） | 新投片放行许可、各机群 `target_wip`、Top-K 动态瓶颈集合 | 瓶颈进入/退出采用**滞回带（Hysteresis）**，禁止 5 分钟来回翻标签 |
-| **P2 短期排程** | 每 5 分钟 tick + 6 类事件触发 | 24h 全厂双视图计划（前 30 分钟 / 2 Load 冻结） | 单飞锁 + 15s/60s 合并冷却 + 近期 4h `nervousness > 0.4` 须净改善 `>= 2%` 才替换 |
-| **P3 实时派工** | 秒级设备/批次事件 | 单台机当下 `what-next` 与 `where-next` | 默认跟 P2 队首；现场硬校验不过即否决改派并记 9 类偏离，不阻塞机台 |
+| **plan 长期计划** | 每日 1 次（重大产能变动重算） | 投料池、全路线 `step_due` | 只接收日/班次级汇总缺口，不响应分钟级抖动 |
+| **priority 优先度** | 随 plan 更新 + 人工事件覆盖 | `band`、`urgency_key`、人工覆盖 | 人工覆盖强制带 `override_expires_at_ms`，到期自动回退 |
+| **宏观流控** | 每 30 分钟或每班次（可配与 schedule 同步计算） | 新投片放行许可、各机群 `target_wip`、Top-K 动态瓶颈集合 | 瓶颈进入/退出采用**滞回带（Hysteresis）**，禁止 5 分钟来回翻标签 |
+| **schedule 短期排程** | 每 5 分钟 tick + 6 类事件触发 | 24h 全厂双视图计划（前 30 分钟 / 2 Load 冻结） | 单飞锁 + 15s/60s 合并冷却 + 近期 4h `nervousness > 0.4` 须净改善 `>= 2%` 才替换 |
+| **计划视图** | 随计划发布 | `what-next` 与 `where-next` | 只读 ScheduleOutput；事实变化时重新切断面再排 |
 
 ### 1.3 三类典型大扰动的端到端跨层运转剧本
 
 1. **剧本 A：瓶颈光刻机突发长时宕机（如 MTTR 约 11.8h）**
-   - `t = 0`（P3 秒级）：机台进入 `UDT`，在制批次按 `DD-STA-07` 转 30 分钟返工 `HELD`；P3 立即把该机台待派批次按 `M07` 停机改绑规则分流给同机群兄弟机台，同时上抛 `tool_down` 事件。
-   - `t + 15 s`（P2 事件触发）：合并窗口结束，`CutBuilder` 切出新断面（该机台在 ETR 未知时锁定整窗不可用，解冻原冻结项并记 `UnfreezeEvent(reason="tool_down")`）；`trigger_reason = "tool_down"` 跳过 `nervousness` 拦截，重算全厂 24h 计划并在 Top-K 瓶颈机群上跑 `4h` CP-SAT 重新分配负荷。
-   - `t + 30 min`（L1 宏观流控）：光刻机群有效产能下降导致负荷比 $\rho_g$ 上升，L1 自动收紧流经该机群产品的投片放行节拍（防前端盲目投料把 WIP 堆死在光刻前），并把预计交期缺口记入 `ScheduleFeedback` 供次日 P1 重算。
+   - `t = 0`：机台进入 `UDT`，在制批次按 `DD-STA-07` 转 30 分钟返工 `HELD`；宿主上抛 `tool_down` 事件。
+   - `t + 15 s`（`schedule` 事件触发）：合并窗口结束，`CutBuilder` 切出新断面（该机台在 ETR 未知时锁定整窗不可用，解冻原冻结项并记 `UnfreezeEvent(reason="tool_down")`）；`trigger_reason = "tool_down"` 跳过 `nervousness` 拦截，重算全厂 24h 计划并在 Top-K 瓶颈机群上跑 `4h` CP-SAT 重新分配负荷。
+   - `t + 30 min`（宏观流控）：光刻机群有效产能下降导致负荷比 $\rho_g$ 上升，宏观流控收紧流经该机群产品的投片放行节拍（防前端盲目投料把 WIP 堆死在光刻前），并把预计交期缺口记入 `ScheduleFeedback` 供次日 `plan` 重算。
 2. **剧本 B：高优急单 / Hot Lot 插入**
-   - P4 下发带有效期的 `HOT/VIP` 覆盖；P2 在下一次 5 分钟节拍（或 `manual` 触发）重排，允许合法插队（`hot_insert`），合批炉管启用较短的 `hot_batch_wait_ms`；但**严禁以牺牲已有 `OPEN_FEASIBLE` 硬 Q-time 为代价**（硬 Q-time 优先序仍高于普通 Hot 软加权）。
+   - `priority` 下发带有效期的 `HOT/VIP` 覆盖；`schedule` 在下一次 5 分钟节拍（或 `manual` 触发）重排，允许合法插队（`hot_insert`），合批炉管启用较短的 `hot_batch_wait_ms`；但**严禁以牺牲已有 `OPEN_FEASIBLE` 硬 Q-time 为代价**（硬 Q-time 优先序仍高于普通 Hot 软加权）。
 3. **剧本 C：某条 Q-time 链下游积压爆仓**
-   - 当链在制突破 `release_caps[chain_id]` 或任一 `OPEN_FEASIBLE` 窗松弛跌破 `600_000 ms`，边沿触发 `wip_cap / qtime_slack`；P2 起点准入前瞻（`M09` shield）主动暂停该链新批入链，同时在下游目标机群将 `OPEN_FEASIBLE` 提至最高优先级清空积压；若仍出现不可挽回违约（`OPEN_BREACHED`），立即发告警并按三级序降到 `OPEN_FEASIBLE` 之后流转，杜绝连锁雪崩。
+   - 当链在制突破 `release_caps[chain_id]` 或任一 `OPEN_FEASIBLE` 窗松弛跌破 `600_000 ms`，边沿触发 `wip_cap / qtime_slack`；`schedule` 起点准入前瞻（`M09` shield）主动暂停该链新批入链，同时在下游目标机群将 `OPEN_FEASIBLE` 提至最高优先级清空积压；若仍出现不可挽回违约（`OPEN_BREACHED`），立即发告警并按三级序降到 `OPEN_FEASIBLE` 之后流转，杜绝连锁雪崩。
 
-### 1.4 工厂多系统全景集成架构（ERP / PLM / MES / EAP / AMHS / APS-RTD）
+### 1.4 工厂多系统全景集成架构（ERP / PLM / MES / EAP / AMHS / APS）
 
 为避免真实工厂常见的“ERP、排程器、现场表格各自维护一套计划”的冲突，以下全景架构明确 ResiliMES 排程核心与工厂外围各系统的上下游数据流与单一正本归属：
 
@@ -87,12 +87,12 @@ flowchart LR
         PMM["设备保全 / QM (保养日历 / 品质放行)"]
     end
 
-    subgraph ResiliMES["ResiliMES 排程与派工核心"]
-        P1["P1 Planning (日/周基线 + 投料池)"]
-        P4["P4 Priority (急缓档位 + 人工覆盖)"]
-        P2["P2 Scheduling / APS (正本: 有限能力机台顺序与起止时刻)"]
-        P3["P3 RTD (秒级 what-next / where-next)"]
-        P5["P5 Explain & 四维 KPI 看板"]
+    subgraph ResiliMES["ResiliMES 排程核心"]
+        P1["plan (日/周基线 + 投料池)"]
+        P4["priority (急缓档位 + 人工覆盖)"]
+        P2["schedule (正本: 有限能力机台顺序与起止时刻)"]
+        VIEW["ScheduleOutput 计划视图 what-next / where-next"]
+        P5["explain 与四维 KPI 看板"]
     end
 
     subgraph ShopFloor["现场执行与物流层"]
@@ -108,8 +108,8 @@ flowchart LR
     ERP -->|"制造订单 / 投料计划"| P1
     P1 -->|"step_due 缓存 + 投料池"| P4
     P4 -->|"PriorityView"| P2
-    P2 -->|"带有效期双视图队列"| P3
-    P3 -->|"派工建议 / 搬送指令"| MES
+    P2 -->|"带有效期 ScheduleOutput"| VIEW
+    VIEW -->|"计划视图 / TRANSFER 段"| MES
     MES <-->|"作业指示 / 设备实绩"| EAP
     MES <-->|"在库与搬运状态"| AMHS
     MES -->|"同时间点在制与设备快照 (事件/分钟)"| P2
@@ -123,10 +123,10 @@ flowchart LR
 1. **按粒度划分单一正本（绝不双头写）**：
    | 业务域 / 粒度 | 单一正本（System of Record） | 协同系统职责 |
    |---|---|---|
-   | 需求预测、制造订单数量与粗日程 | ERP / PP（及 P1） | P2 仅提出日程变更建议，不擅自改订单数量 |
-   | 产品、BOM、标准工艺路线 | PLM / 主数据管理 | P2 / MES 只读引用版本号 |
-   | 有限能力机台顺序、起止时刻与换型矩阵 | P2 Scheduling（APS） | P3 优先执行队首并在现场微调/否决 |
-   | 现场作业执行、批次实绩、在制与设备 E10 状态 | MES / EAP | P2 仅消费不可变快照，不回写实绩 |
+   | 需求预测、制造订单数量与粗日程 | ERP / PP（及 plan） | schedule 仅提出日程变更建议，不擅自改订单数量 |
+   | 产品、BOM、标准工艺路线 | PLM / 主数据管理 | schedule / MES 只读引用版本号 |
+   | 有限能力机台顺序、起止时刻与换型矩阵 | schedule | MES / MCS 按计划视图执行；物理 Port 指派归 MCS |
+   | 现场作业执行、批次实绩、在制与设备 E10 状态 | MES / EAP | schedule 仅消费不可变快照，不回写实绩 |
 2. **主数据“正本 vs 排程侧补正”边界**：
    - 工艺路线、标准工时、换型矩阵的正式正本在 PLM / ERP / MES；但排程侧常需临时补正（如换型边补齐、合成适配器或站点配置）。
    - 所有排程侧补正必须显式标注 `source_kind`（如 `site_override` / `synthetic`）与有效期，纳入 `MasterDataRegistry` 审计，定期与主数据正本对账并按审批流程还原，防止两套主数据越跑越漂。
@@ -140,15 +140,15 @@ flowchart LR
 
 | 响应层级 | 影响范围 | 执行动作 | 重排发动权 | 对应系统机制 |
 |---|---|---|---|---|
-| **L1 吸收** | 轻微延迟、单批到达小幅抖动 | 靠机群缓冲与在制吸收，**不改当前计划** | 自动（现场） | P3 现场消化 + 近期 `nervousness <= 0.4` 抑制 |
-| **L2 局所自动重排** | 局部机台小修、一般偏离 | 仅在**冻结区外**重排顺序或改派同机群机台 | 自动（P2） | `RollingController` 常规滚动生效（`DRAFT -> ACTIVE`） |
-| **L3 承认重排** | 影响跨入冻结区、长时瓶颈宕机或导致关键订单交期变动 | P2 自动算出候选计划与影响对比，进入 **`PENDING_APPROVAL`** 态，经计划担当确认影响范围后生效 | 人工确认（仿真/实验可设 `auto_approve=true`） | `RollingControllerStateMachine` 可选审批态 + `PlanDiff` 影响摘要 |
-| **L4 主计划重算** | 产能缺口超出短期排程调节能力 | 调整订单交期、优先度或投料数量 | 计划部门 / P1 / ERP | `ScheduleFeedback.due_shortfall_lots` 上报 P1 重算 |
+| **L1 吸收** | 轻微延迟、单批到达小幅抖动 | 靠机群缓冲与在制吸收，**不改当前计划** | 自动（现场） | 现场消化 + 近期 `nervousness <= 0.4` 抑制 |
+| **L2 局所自动重排** | 局部机台小修、一般偏离 | 仅在**冻结区外**重排顺序或改派同机群机台 | 自动（schedule） | `RollingController` 常规滚动生效（`DRAFT -> ACTIVE`） |
+| **L3 承认重排** | 影响跨入冻结区、长时瓶颈宕机或导致关键订单交期变动 | schedule 自动算出候选计划与影响对比，进入 **`PENDING_APPROVAL`** 态，经计划担当确认影响范围后生效 | 人工确认（仿真/实验可设 `auto_approve=true`） | `RollingControllerStateMachine` 可选审批态 + `PlanDiff` 影响摘要 |
+| **L4 主计划重算** | 产能缺口超出短期排程调节能力 | 调整订单交期、优先度或投料数量 | 计划部门 / plan / ERP | `ScheduleFeedback.due_shortfall_lots` 上报 plan 重算 |
 
 **并行运行（Shadow Run）与四维 KPI 评测框架**：上线前及算法对照期，采用“新旧计划同快照并行运行、逐项记录差异原因”的验证方式，固定四维评估口径（在 Q-time 硬约束不恶化的前提下同表汇报）：
 1. **交期**：视界内准时率（`on_time_pct`）、迟到批次数与加权迟到时间；
 2. **计划稳定性**：单位周期重排次数、近期 4h `nervousness`、物理二次搬送率；
-3. **现场操作负荷**：P3 偏离率、人工改派与手修正次数；
+3. **现场操作负荷**：计划偏离率、人工改派与手修正次数；
 4. **在制与周期**：平均在制（WIP）、制造周期时间（`cycle_time_h`）与日产出。
 
 ---
@@ -195,7 +195,7 @@ $$\Delta W_g = \operatorname{clip}\!\left(\frac{W_g^{\text{queue}} - W_g^*}{\max
 ### 3.1 强规则排程器（`RuleScheduler`）完整 8 步决策管道
 
 `RuleScheduler` 在 `StateWorkspace` + `ConstraintEngine`（`M01–M12`）上实现两档模式：
-- **基础强规则模式**：复刻 [resilimes/dispatch/select.py](../../../resilimes/dispatch/select.py) 的 `G0–G7` 管道顺序，但把全部硬过滤统一替换为 `ConstraintEngine.check()`，消除私有约束副本；
+- **基础强规则模式**：在 `schedule` 内按 `G0–G7` 管道构造全厂计划。选批顺序与对照臂 [resilimes/dispatch/select.py](../../../resilimes/dispatch/select.py) 对拍可比；全部硬过滤走 `ConstraintEngine.check()`，不保留私有约束副本；
 - **宏观增强模式（opt-in）**：在 `G6` 排序键中叠加 §2.2 的下游 WIP 饥饿/拥堵拉动项 $\Delta W_{g_{\text{next}}}$ 与 `M12` 软优先级罚分。
 
 | 管道阶段 | 职责 | 对应机制 / 规则 |
@@ -251,7 +251,7 @@ $$\text{Score}(i, m) = w_{\text{due}} \cdot \widetilde{\text{slack}}_i + w_{\tex
 
 ## 4. Macro–Micro 分层 DRL 架构（GDPO / GRPO / PPO 论文主线）
 
-### 4.1 为什么不把 DRL 直接做成纯黑盒 Micro 派工
+### 4.1 为什么不把 DRL 直接做成纯黑盒 Micro 选批
 
 在 1,313 台机台、2,156 批在制、强硬 Q-time 约束的 SMT2020 上，如果让小网络在每个机台空闲事件上直接选 lot（纯 Micro 端到端）：
 1. 单个 24h rollout 要做数万次决策，信用分配（credit assignment）极长，2h 视界下准时率与 Q-time 组内方差几乎为零；
@@ -264,7 +264,7 @@ $$\text{Score}(i, m) = w_{\text{due}} \cdot \widetilde{\text{slack}}_i + w_{\tex
 
 | 维度 | **Track A：Macro 分层调控 DRL（推荐论文主方法）** | **Track B：Micro 候选级掩码 DRL（消融对照）** |
 |---|---|---|
-| **决策层级与频率** | 每 `30 min` 或 `1 h` 决策一次（24h 仅 24–48 步，信用分配极清晰） | 瓶颈机群每次派工决策一次 |
+| **决策层级与频率** | 每 `30 min` 或 `1 h` 决策一次（24h 仅 24–48 步，信用分配极清晰） | 瓶颈机群每次选批决策一次 |
 | **状态表示** | 全厂宏观状态向量：Top-K 瓶颈负荷比 $\rho_g$、全厂 WIP 偏差 $\Delta W_g$、活跃 Q-time 松弛分位数、近窗换型占比、迟到趋势、合批满批率（严格带缺失掩码） | 置换不变 Set Encoder：候选批次特征矩阵（松弛、Q-time、换型、下游 $\Delta W$、合批进度）+ 缺失掩码 |
 | **动作空间** | 连续/离散宏观控制参数：软目标权重组 $(w_{\text{due}}, w_{\text{setup}}, w_{\text{wip}}, w_{\text{risk}})$、瓶颈缓冲倍数 $B_g$、合批等待上限缩放系数、L1 投料松紧度 | 在 `ConstraintEngine.mask()` 的 `allowed` 子集上输出 logits 选批（`denied` 与 `unknown` 分维屏蔽） |
 | **硬约束保障** | **100% 构造期硬安全**：所有动作经底层确定性 `RuleScheduler` + `M01–M12` 硬掩码（及可选 CP-SAT）落地，绝不产生非法排程 | 每步经 `M01–M12` 掩码拦截；掩码全空或异常立即退回规则基线 |
@@ -272,7 +272,7 @@ $$\text{Score}(i, m) = w_{\text{due}} \cdot \widetilde{\text{slack}}_i + w_{\tex
 
 ### 4.3 算力与硬件分工
 
-- **仿真 rollout、约束判定、规则派工、CP-SAT**：纯 CPU 执行；训练采样使用 8–12 个独立多进程 CPU worker 并行 rollout（先验串并行同种子逐位一致）。
+- **仿真 rollout、约束判定、规则构造、CP-SAT**：纯 CPU 执行；训练采样使用 8–12 个独立多进程 CPU worker 并行 rollout（先验串并行同种子逐位一致）。
 - **GPU（RTX 3080 Ti）**：仅在网络规模放大（Set Encoder / Attention）且积累足够大 learner batch 后用于离线批量反向传播；在线排程推理一律纯 CPU，不把逐决策小推理搬去 GPU。
 
 ---
@@ -282,6 +282,6 @@ $$\text{Score}(i, m) = w_{\text{due}} \cdot \widetilde{\text{slack}}_i + w_{\tex
 | 实装切片 | 落地内容 | 对应本文件章节 |
 |---|---|---|
 | **Slice 1（已完成，PR #227）** | L0 不可变类型 + 约束表 + `M01/M02/M03/M09/M12` + `StateKernel` / `StateWorkspace` + `UT-01..08` | 底层支撑 |
-| **Slice 2（下一刀）** | `CutBuilder` + `RuleScheduler`（基础 `G0–G7` + §3.2 合批）+ 独立 `Validator` + 双视图导出 + 合成小例 `IT-01..IT-05` | §3.1、§3.2 |
+| **Slice 2（进行中）** | `dataplat.CutBuilder` 已出 `ScheduleInput`；`judge` / `state` 已接线；`schedule()` 规则构造写出双视图 + `validate` 全量复算 + 合成小例 `IT-01..IT-05` 尚未完成 | §3.1、§3.2 |
 | **Slice 3** | `SMT2020` 适配层 + 其余机制（`M04/M05/M07/M10/M11`）+ `schema/v2` + §2 宏观 DBR/WIP 偏差计算 + 48h `seeds 1–3` 对拍与性能报告（`ST-01..06`） | §1、§2 |
 | **Slice 4** | §3.3 瓶颈 `int64` ms CP-SAT + `RollingController` + §4 **Track A / Track B 分层 DRL（GDPO / GRPO / PPO 论文实验）** | §3.3、§4 |

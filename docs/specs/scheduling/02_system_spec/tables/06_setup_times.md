@@ -1,6 +1,6 @@
 # 分表 06 · 顺序相关换型矩阵（`setup_times.parquet`）
 
-> **状态（2026-12-15）**：本规格已随 PR #215 合并进 `main`，契约版本为单一 `scheduling.io/v2`；23 份分表覆盖 `resilimes/schema/catalog.py` 的 41 个数据集（typed schema，#209），约束语义以 `docs/design/CONSTRAINT_MECHANISMS.md`（12 机制 + 约束表）为准，旧 33 类编号只作 legacy 追溯。本文件是契约层规格，不表示引擎已逐行实现约束表，也不表示 typed schema 已配线到生产消费者；实现状态以 Issue #211 为准。
+> **状态（2026-12-19）**：模块边界以 `docs/ARCHITECTURE.md` 为准。契约版本为单一 `scheduling.io/v2`；23 份分表覆盖 `resilimes/schema/catalog.py` 的 41 个数据集。约束语义以 12 机制 + 约束表为准。`what-next` / `where-next` 是 `ScheduleOutput` 的两个视图。本文件是分表字段定义，不表示规则 `schedule()` 已写出完整机台时间轴。
 
 - **表名**：`setup_times`（以 `v2` 为主并完整吸收 `catalog.py` v1 全部列与枚举，统一常规换型、光刻专项换型、气体切换与 SMT2020 `setup.txt`）
 - **类别**：高基数静态主数据（独立 Parquet 文件 + 内存只读缓存）

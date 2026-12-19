@@ -1,6 +1,6 @@
 # 分表 15 · 批次流向与搬送计划表（`lot_plans.parquet` & `transfer_events.parquet`）
 
-> **状态（2026-12-15）**：本规格已随 PR #215 合并进 `main`，契约版本为单一 `scheduling.io/v2`；23 份分表覆盖 `resilimes/schema/catalog.py` 的 41 个数据集（typed schema，#209），约束语义以 `docs/design/CONSTRAINT_MECHANISMS.md`（12 机制 + 约束表）为准，旧 33 类编号只作 legacy 追溯。本文件是契约层规格，不表示引擎已逐行实现约束表，也不表示 typed schema 已配线到生产消费者；实现状态以 Issue #211 为准。
+> **状态（2026-12-19）**：模块边界以 `docs/ARCHITECTURE.md` 为准。契约版本为单一 `scheduling.io/v2`；23 份分表覆盖 `resilimes/schema/catalog.py` 的 41 个数据集。约束语义以 12 机制 + 约束表为准。`what-next` / `where-next` 是 `ScheduleOutput` 的两个视图。本文件是分表字段定义，不表示规则 `schedule()` 已写出完整机台时间轴。
 
 - **表名**：`lot_plans`（`schema/v2` 新增输出表，批次视角 `where-next` 完整轨迹，含 `TRANSFER` 搬送段与 `SKIPPED` 跳步段；搬送段可单独投影导出为 `transfer_events.parquet`）
 - **类别**：排程输出表（与分表 14 `schedule_events` 构成严格双向一致的双视角输出）
@@ -25,7 +25,7 @@
 | `from_location_id` | 搬送起点位置 | `id` | `str \| None` | FK → `transfer_routes` | 是 | `TRANSFER` 段必填 | 上一步机台位置或当前 Stocker 位置 | `"LOC-F1-B02"` |
 | `to_location_id` | 搬送终点位置 | `id` | `str \| None` | FK → `transfer_routes` | 是 | `TRANSFER` 段必填 | 下一站目标机台位置，与 `from_location_id` 构成路径容量检查键 | `"LOC-F1-B03"` |
 | `target_tool_group_id` | 目标机群 | `id` | `str \| None` | — | 是 | 生产段与目标明确的 `TRANSFER` 段必填 | 下一站机群 | `"Litho_BE_1"` |
-| `target_tool_id` | 目标机台 | `id` | `str \| None` | FK → `tools` | 是 | 生产段必填；`FROZEN` 对应的 `TRANSFER` 段必填 | `where-next` 核心字段：告诉 AMHS/P3 送往哪台具体机台 | `"LITHO-02"` |
+| `target_tool_id` | 目标机台 | `id` | `str \| None` | FK → `tools` | 是 | 生产段必填；`FROZEN` 对应的 `TRANSFER` 段必填 | `where-next` 核心字段：告诉 AMHS / MCS 送往哪台具体机台 | `"LITHO-02"` |
 | `target_unit_id` | 目标腔体 / Tube | `id` | `str \| None` | — | 是 | 多腔独立排程机台生产段必填 | 与 `ToolScheduleEvent.unit_id` 一致 | `"CH-A"` |
 | `commitment` | 承诺级别（分区锁定） | `id` | `str` | — | 否 | `"EXECUTING"`（`IN_PROCESS`）\| `"LOCKED"`（`FROZEN`）\| `"ADVISORY"`（`PLANNED` / 预测搬送） | 区分硬锁定与参考预测 | `"LOCKED"` |
 | `transport_priority` | 搬送优先级 | `id` | `str \| None` | — | 是 | `"QTIME_DIRECT" \| "HOT_DIRECT" \| "NORMAL" \| "BUFFER_HOLD"` | 指示批次出站直达目标机台端口还是先送暂存区 | `"QTIME_DIRECT"` |

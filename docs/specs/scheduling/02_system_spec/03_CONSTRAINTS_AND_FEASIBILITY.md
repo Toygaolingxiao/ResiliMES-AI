@@ -1,32 +1,35 @@
 # 第 3 册 · 约束与三值可行性式样（Constraints & Feasibility）
 
-> **状态（2026-12-15）**：本规格已随 PR #215 合并进 `main`，契约版本为单一 `scheduling.io/v2`；23 份分表覆盖 `resilimes/schema/catalog.py` 的 41 个数据集（typed schema，#209），约束语义以 `docs/design/CONSTRAINT_MECHANISMS.md`（12 机制 + 约束表）为准，旧 33 类编号只作 legacy 追溯。本文件是契约层规格，不表示引擎已逐行实现约束表，也不表示 typed schema 已配线到生产消费者；实现状态以 Issue #211 为准。
+> **状态（2026-12-19）**：模块边界以 `docs/ARCHITECTURE.md` 为准。契约版本为单一 `scheduling.io/v2`；23 份分表覆盖 `resilimes/schema/catalog.py` 的 41 个数据集。约束语义以 12 机制 + 约束表为准，旧 33 类编号只作 legacy 追溯。本文件是系统式样，不表示规则 `schedule()` 已写出完整机台时间轴。
 
-- **所属规格**：`SCHED-SS-v2.3` / 第 3 册（契约版本 `scheduling.io/v2`）
-- **覆盖要件**：`REQ-C-01~10`、`REQ-E-01`、`REQ-NF-03`
+- **所属规格**：`SCHED-SS-v2.4` / 第 3 册（契约版本 `scheduling.io/v2`）
+- **覆盖要件**：`REQ-C-01~15`、`REQ-F-21`、`REQ-F-22`、`REQ-F-27`、`REQ-E-01`、`REQ-NF-03`
 - **语义基准**：[CONSTRAINT_MECHANISMS.md](../../../design/CONSTRAINT_MECHANISMS.md)（12 机制 + 约束表；旧 33 类编号只作 legacy 追溯，映射见该文 §6.1）
 
 ---
 
 ## 1. 统一三值可行性接口（One Feasibility API）
 
-所有消费者（规则派工、启发式构造、CP-SAT 建模、DRL 动作掩码与独立输出校验器）必须通过同一套语义接口判定候选动作是否可行，严禁各写一套边界规则。
+所有消费者（规则构造、启发式构造、CP-SAT 建模、DRL 动作掩码与独立输出校验器）必须通过同一套语义接口判定候选动作是否可行，严禁各写一套边界规则。
 
 ```text
 FeasibilityVerdict = "allowed" | "denied" | "unknown"
 
-check_candidate(action: CandidateAction, state: ConstraintState) -> FeasibilityResult:
-    verdict: FeasibilityVerdict
-    constraint_id: str | null       # denied/unknown 时的首个阻塞约束 ID（如 "batch.lot_limit", "dedication.linked_steps", "timelag.qtime"）
-    instance_id: str | null         # 重复约束实例 ID（如具体 Q-time 窗口或 PM 周期 ID）
-    expected: str | null            # 约束要求（用于审计与 P5 解释）
-    actual: str | null              # 实际观测值
+check(action: CandidateAction, state: StateView) -> Verdict:
+    value: FeasibilityVerdict
+    evidence: Evidence[]            # 全部阻塞项与 unknown 项，不只首个
+    soft_penalties: SoftPenalty[]   # M12 软罚，不进三值掩码
+
+Evidence:
+    row_id, mechanism, verdict, instance_id, expected, actual, legacy_ids
 ```
+
+热路径可以短路只取首个 `denied`，语义仍以全量证据为准（SPEC-JDG-02）。判定顺序按约束机制稿 §8 的 K 编号段，不按旧功能点顺序。`dataplat` 负责整理候选机台清单；`judge` 只查表。默认约束表目前启用 M02 / M03 / M09 / M12，其余机制行按落地顺序加入，未启用行不参与判定。
 
 **生产执行规则**：
 1. `allowed`：允许排入或执行。
 2. `denied`：禁止排入或执行；CP-SAT 不建立该变量/置 0，DRL 动作掩码置 `False`。
-3. `unknown`（主数据或关键状态缺失）：**生产排程与派工一律按 `denied` 处理，绝不静默放行**；同时写入 `diagnostics.unknown_feasibility_count` 与 `unscheduled(reason_code="unknown_constraint")`，与真实业务违规分开统计。
+3. `unknown`（主数据或关键状态缺失）：**生产排程一律按 `denied` 处理，绝不静默放行**；同时写入 `diagnostics.unknown_feasibility_count` 与 `unscheduled(reason_code="unknown_constraint")`，与真实业务违规分开统计。
 
 ---
 
@@ -51,12 +54,12 @@ check_candidate(action: CandidateAction, state: ConstraintState) -> FeasibilityR
 
 ## 2.1 `Tube / Chamber` 与 `Load Port` 的排程层级分工
 
-- **`Tube / Chamber`（`unit_id`）归 P2 排程层决策**：凡可独立换型、独立 PM、独立供气或独立单腔禁用的炉管/腔体，在 P2 求解器内部作为独立资源槽位 `(tool_id, unit_id)` 排程（单槽并发上限为 `1`，整机并发上限为 `tools.max_parallel_count`），并在输出事件中明确写入 `unit_id`。内部机械手串行联动、不可独立派工的微腔体合并在 `tool_id` 级处理（`unit_id = "MAIN"`）。
+- **`Tube / Chamber`（`unit_id`）归 `schedule` 决策**：凡可独立换型、独立 PM、独立供气或独立单腔禁用的炉管/腔体，在 `schedule` 求解器内部作为独立资源槽位 `(tool_id, unit_id)` 排程（单槽并发上限为 `1`，整机并发上限为 `tools.max_parallel_count`），并在输出事件中明确写入 `unit_id`。内部机械手串行联动、不可独立占用的微腔体合并在 `tool_id` 级处理（`unit_id = "MAIN"`）。
 - **`Load Port`（`port_id`）分层管控与炉管内缓存**：
-  - P2 排程层不提前几小时写死 `LP1` 还是 `LP2`，只校验两项硬条件：
+  - `schedule` 不提前几小时写死 `LP1` 还是 `LP2`，只校验两项硬条件：
     1. **端口可用与载具兼容**：按机台 `port_aggregation_rule`（默认 `any_port`；支持 `all_port` / `highest_priority_port` 对应 M01 `eligibility.tool_mode`）判定机台未被排除，且至少存在 1 个 `port_direction ∈ {"LOAD", "BOTH"}`、`is_enabled == true`、`port_mode != "EXCLUDED"`、运行态非 `DOWN` 且兼容批次 `carrier_type / sub_lot_type` 的进料端口（`allowed_carrier_types is None` 判 `unknown`）；
     2. **冻结区 FOUP 容量上限**：机台 `FROZEN` 区提前锁定归属的 FOUP 总数 `<= 可用进料端口数 + tools.internal_carrier_buffer_capacity`（非批单机内缓存为 `0`，300mm 扩散炉填实际炉内暂存槽位数如 `12–25`，既兼容 6-lot 合批又不突破物理暂存容量）。
-  - 具体 `port_id` 指派与 `RESERVED` 锁口由 P3 实时派工 / MCS 在下发 OHT 搬送指令瞬间根据 `ToolStateCut.port_states[]` 完成。
+  - 具体 `port_id` 指派与 `RESERVED` 锁口由 MCS 在下发 OHT 搬送指令瞬间根据 `ToolStateCut.port_states[]` 完成。
 
 ---
 

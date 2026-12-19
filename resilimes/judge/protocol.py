@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import Any, Literal, Protocol
 
-from ..types.common import LoadLotMember
+from resilimes.contracts.common import LoadLotMember
 
 FeasibilityValue = Literal["allowed", "denied", "unknown"]
 

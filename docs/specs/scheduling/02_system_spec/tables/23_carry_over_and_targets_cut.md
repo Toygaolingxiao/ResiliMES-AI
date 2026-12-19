@@ -1,9 +1,9 @@
 # 分表 23 · 上一版排程结果继承与上游目标输入（`carry_over` & `targets`）
 
-> **状态（2026-12-15）**：本规格已随 PR #215 合并进 `main`，契约版本为单一 `scheduling.io/v2`；23 份分表覆盖 `resilimes/schema/catalog.py` 的 41 个数据集（typed schema，#209），约束语义以 `docs/design/CONSTRAINT_MECHANISMS.md`（12 机制 + 约束表）为准，旧 33 类编号只作 legacy 追溯。本文件是契约层规格，不表示引擎已逐行实现约束表，也不表示 typed schema 已配线到生产消费者；实现状态以 Issue #211 为准。
+> **状态（2026-12-19）**：模块边界以 `docs/ARCHITECTURE.md` 为准。契约版本为单一 `scheduling.io/v2`；23 份分表覆盖 `resilimes/schema/catalog.py` 的 41 个数据集。约束语义以 12 机制 + 约束表为准。`what-next` / `where-next` 是 `ScheduleOutput` 的两个视图。本文件是分表字段定义，不表示规则 `schedule()` 已写出完整机台时间轴。
 
-- **所属规格**：`SCHED-SS-v2.3`（契约版本 `scheduling.io/v2`）
-- **定位**：明确规定**本轮 `ScheduleInput` 如何读取上一版 `ScheduleOutput`**，以及 P1 `PlanningBaseline` 缓存引用、P4 `PriorityView`、外部人工指令与规则冲突记录的逐项字段定义。
+- **所属规格**：`SCHED-SS-v2.4`（契约版本 `scheduling.io/v2`）
+- **定位**：明确规定**本轮 `ScheduleInput` 如何读取上一版 `ScheduleOutput`**，以及 plan `PlanningBaseline` 缓存引用、priority `PriorityView`、外部人工指令与规则冲突记录的逐项字段定义。
 
 ---
 
@@ -33,7 +33,7 @@
 | `prev_starts_at_ms` | 上一版计划开工时刻 | `int64` | 否 | 供冻结区顺序保持与延迟追踪 |
 
 ### 1.3 本轮显式解冻明细（`carry_over.unfrozen_events[]`）
-上一版 `FROZEN` 负荷中，因现场变化或人工覆盖而被本轮 `CutBuilder` 合法解冻的记录（用于区分合法物理二次搬送与违规改派，并供 P5 解释）：
+上一版 `FROZEN` 负荷中，因现场变化或人工覆盖而被本轮 `CutBuilder` 合法解冻的记录（用于区分合法物理二次搬送与违规改派，并供 explain 解释）：
 
 | 字段名 | 中文名 | 类型 | 可空 | 说明 |
 |---|---|---|---|---|
@@ -54,8 +54,8 @@
 
 | 字段 / 子表 | 类型 | 可空 | 说明 |
 |---|---|---|---|
-| `planning_baseline_hash` | `str \| None` | 是 | P1 `PlanningBaseline.content_hash`（指向按天刷新的只读基线缓存）；整份缺失记 `WARN_CUT_BASELINE_ABSENT` |
-| `priority_view_hash` | `str \| None` | 是 | P4 `PriorityView.content_hash`；整份缺失记 `WARN_CUT_PRIORITY_ABSENT` |
+| `planning_baseline_hash` | `str \| None` | 是 | plan `PlanningBaseline.content_hash`（指向按天刷新的只读基线缓存）；整份缺失记 `WARN_CUT_BASELINE_ABSENT` |
+| `priority_view_hash` | `str \| None` | 是 | priority `PriorityView.content_hash`；整份缺失记 `WARN_CUT_PRIORITY_ABSENT` |
 | `lot_priorities[]` | `tuple[LotPriorityEntry, ...]` | 否 | 每批次仅含轻量字段：`(lot_id, band, urgency_key[], current_step_due_ms\|None, current_latest_start_ms\|None, near_step_dues_ms: dict[step_id, int]（最多近 3 步）, source ∈ {"priority_view","fallback_lot_attr"}, has_manual_override, override_expires_at_ms\|None)` |
 | `active_instructions[]` | `tuple[ActiveInstruction, ...]` | 否 | 通过硬资格核验的有效人工指定/预约（`instruction_id, lot_id, step_id, designated_tool_id, designated_recipe_id, valid_until_ms`） |
 | `rule_conflicts[]` | `tuple[RuleConflictRecord, ...]` | 否 | 遵循旧册（legacy）规则 6：记录冲突时 `(entity_id, winning_rule_id, suppressed_rule_id, reason)`（如人工指定胜出压制旧自动冻结） |

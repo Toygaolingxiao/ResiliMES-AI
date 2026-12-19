@@ -1,31 +1,35 @@
 # 第 5 册 · 多解法接口、降级与审计式样（Solvers, Fallback & Provenance）
 
-> **状态（2026-12-15）**：本规格已随 PR #215 合并进 `main`，契约版本为单一 `scheduling.io/v2`；23 份分表覆盖 `resilimes/schema/catalog.py` 的 41 个数据集（typed schema，#209），约束语义以 `docs/design/CONSTRAINT_MECHANISMS.md`（12 机制 + 约束表）为准，旧 33 类编号只作 legacy 追溯。本文件是契约层规格，不表示引擎已逐行实现约束表，也不表示 typed schema 已配线到生产消费者；实现状态以 Issue #211 为准。
+> **状态（2026-12-19）**：模块边界以 `docs/ARCHITECTURE.md` 为准。契约版本为单一 `scheduling.io/v2`；23 份分表覆盖 `resilimes/schema/catalog.py` 的 41 个数据集。约束语义以 12 机制 + 约束表为准，旧 33 类编号只作 legacy 追溯。本文件是系统式样，不表示规则 `schedule()` 已写出完整机台时间轴。
 
-- **所属规格**：`SCHED-SS-v2.3` / 第 5 册（契约版本 `scheduling.io/v2`）
-- **覆盖要件**：`REQ-F-12~15`、`REQ-E-05`、`REQ-NF-01~07`
-- **协同基线**：`docs/design/OPTIMIZATION_ARCHITECTURE.md`、`resilimes/explain/schema.py`、`resilimes/optimize/explain_bridge.py`、`resilimes/optimize/config.py`
+- **所属规格**：`SCHED-SS-v2.4` / 第 5 册（契约版本 `scheduling.io/v2`）
+- **覆盖要件**：`REQ-F-12~15`、`REQ-F-25`、`REQ-E-05`、`REQ-NF-01~07`
+- **协同基线**：`docs/ARCHITECTURE.md`、`resilimes/explain/schema.py`、`resilimes/optimize/explain_bridge.py`、`resilimes/optimize/config.py`。唯一入口是 `resilimes.schedule.schedule`。
 
 ---
 
 ## 1. 统一排程器接口（Pure Function Protocol）
 
-所有排程解法必须实现统一无状态签名：
+所有排程解法必须走同一入口 `resilimes.schedule.schedule`：
 
 ```python
-class Scheduler(Protocol):
-    name: str
-    engine_mode: Literal["default_rule", "heuristic", "exact", "drl", "hybrid"]
-
-    def schedule(self, inp: ScheduleInput, *, seed: int = 0) -> ScheduleOutput:
-        """
-        纯函数契约：
-        1. 只读 inp 与共享只读主数据/基线缓存，禁止修改入参；
-        2. 禁止访问仿真器 _Sim、实时工厂流、全局可变状态或环境变量密钥；
-        3. 相同 (inp, master_ref, baseline_ref, config, seed) 必须返回逐位一致的 ScheduleOutput；
-        4. 返回的 ScheduleOutput.meta.status 初始为 "DRAFT"，由外层校验与控制器裁决生效。
-        """
+def schedule(
+    inp: ScheduleInput,
+    *,
+    seed: int = 0,
+    table: ConstraintTable | None = None,
+) -> ScheduleOutput:
+    """
+    纯函数契约：
+    1. 只读 inp 与共享只读主数据/基线缓存，禁止修改入参；
+    2. 禁止访问仿真器 _Sim、实时工厂流、全局可变状态或环境变量密钥；
+    3. 相同 (inp, table, config, seed) 必须返回逐位一致的 ScheduleOutput；
+    4. 返回的 ScheduleOutput.meta.status 初始为 "DRAFT"，由 validate 与控制器裁决生效。
+    5. 规则、CP-SAT、RL 都从本函数进入。内部可以按时间选下一个动作，那是构造算法。
+    """
 ```
+
+现行实现：`schedule()` 水合状态、装约束表，规则构造尚未写入 `tool_schedules` / `lot_plans`。未排出的 lot 记入 `unscheduled`，`reason_code="construct_not_wired"`，计划保持 `DRAFT`。这不是交付状态。
 
 ---
 
@@ -59,14 +63,14 @@ class Scheduler(Protocol):
 
 | 解法 | 默认墙钟上限（`24h` 全厂 / `4h–8h` CP-SAT 子窗） | 超时 / 异常降级行为 | `fallback_reason` 枚举 |
 |---|---|---|---|
-| 断面构建 `CutBuilder` | `< 100 ms` | 发生 `Fatal` 抛 `CutValidationError`，外层维持旧计划或退回 P3 本地规则 | — |
+| 断面构建 `CutBuilder` | `< 100 ms` | 发生 `Fatal` 抛 `CutValidationError`，外层维持旧计划 | — |
 | 规则 / 启发式 | Python 参考实现 `< 2.0 s`（迁 Rust 后 `< 500 ms`） | 异常时退回最简 FIFO/Q-time 安全规则 | `"solver_error"` |
 | 瓶颈 CP-SAT | `< 2.0 s`（硬时限可配） | 超时返回当前最佳可行解；无可行解、不可行、缺 `ortools` 或抛错时退回暖启动启发式解 | `"time_limit"` / `"infeasible"` / `"unavailable"` / `"solver_error"` |
 | DRL 独立解法 | Python 参考实现 `< 2.0 s`（迁 Rust 后 `< 500 ms`） | 动作掩码全空、模型缺失或运行抛错时退回启发式安全基线 | `"policy_mask_empty"` / `"unavailable"` / `"policy_error"` |
 
 ---
 
-## 5. `PlanProvenance`（P5 解释与审计契约）
+## 5. `PlanProvenance`（explain 解释与审计契约）
 
 每份 `ScheduleOutput` 必须携带完整的 `provenance`，不依赖隐式日志即可回溯决策出处，枚举值严格与 `resilimes/optimize/explain_bridge.py` 及 `resilimes/explain/schema.py` 保持一致：
 

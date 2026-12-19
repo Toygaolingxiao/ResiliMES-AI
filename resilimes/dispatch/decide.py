@@ -15,8 +15,7 @@ same-state view, then the real decision runs and the pair is compared.
 Shadow failures are counted on the ShadowRun and never reach the real
 decision.
 
-``kernel.dispatch.choose`` remains the small-bay sample path and is not the
-product decide entry.
+The product decide entry is ``decide`` / ``select_lots``.
 """
 
 from __future__ import annotations

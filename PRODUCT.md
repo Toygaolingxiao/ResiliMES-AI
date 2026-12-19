@@ -26,4 +26,4 @@ Operate. Tool-like and data-dense: restrained colour that carries status meaning
 - Three UI languages (en, zh, ja) share i18n keys; layout must survive the longest string.
 - API keys and secrets are never shown; the header shows only the model name and data source.
 - Status colours (running, down, PM, Q-time risk, hot lot) must stay distinguishable and meet WCAG AA.
-- Status checked 2026-12-15: the scheduling specification v2 (`docs/specs/scheduling/`), typed data schema (`docs/design/DATA_SCHEMA.md`), and 33-class constraint semantics (`docs/design/CONSTRAINT_SEMANTICS.md`) are contract layers, not yet wired into dispatch/KPI/RL/simulator; do not present them as shipped console capability.
+- Status checked 2026-12-19: architecture baseline is `docs/ARCHITECTURE.md`. The new scheduling modules are not yet the console or KPI path. Do not present `schedule()` as the shipped fab scheduler.

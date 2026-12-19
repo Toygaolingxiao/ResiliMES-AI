@@ -1,4 +1,4 @@
-"""UT-08: Automated AST import DAG guard enforcing BD-01 and BD-07 boundaries."""
+"""UT-08: production packages must not import the new scheduling core yet."""
 
 from __future__ import annotations
 
@@ -6,7 +6,14 @@ import ast
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-SCHED_DIR = ROOT / "resilimes" / "scheduling"
+CORE_MODULES = (
+    "resilimes.contracts",
+    "resilimes.dataplat",
+    "resilimes.judge",
+    "resilimes.state",
+    "resilimes.validate",
+    "resilimes.schedule",
+)
 
 
 def _imported_modules(path: Path) -> set[str]:
@@ -28,7 +35,11 @@ def _imported_modules(path: Path) -> set[str]:
     return mods
 
 
-def test_no_reverse_imports_into_scheduling_from_existing_packages() -> None:
+def _is_core_import(mod: str) -> bool:
+    return any(mod == prefix or mod.startswith(prefix + ".") for prefix in CORE_MODULES)
+
+
+def test_no_reverse_imports_into_new_core_from_existing_packages() -> None:
     forbidden_callers = ("smt", "explain", "dispatch", "optimize")
     violations: list[str] = []
     for pkg in forbidden_callers:
@@ -37,65 +48,12 @@ def test_no_reverse_imports_into_scheduling_from_existing_packages() -> None:
             continue
         for py in pkg_dir.rglob("*.py"):
             for mod in _imported_modules(py):
-                if mod == "resilimes.scheduling" or mod.startswith("resilimes.scheduling."):
+                if _is_core_import(mod):
                     violations.append(f"{py.relative_to(ROOT).as_posix()} -> {mod}")
     assert not violations, (
-        f"Reverse imports into resilimes.scheduling forbidden (BD-01): {violations}"
+        f"Reverse imports into the scheduling core forbidden (BD-01): {violations}"
     )
 
 
-def test_scheduling_internal_dag_and_zero_smt_leakage() -> None:
-    violations: list[str] = []
-    for py in sorted(SCHED_DIR.rglob("*.py")):
-        rel = py.relative_to(SCHED_DIR)
-        top = rel.parts[0] if len(rel.parts) > 1 else "__init__"
-        imports = _imported_modules(py)
-
-        # Only adapters/ may ever import resilimes.smt / optimize / planning / priority.
-        if top != "adapters":
-            for mod in imports:
-                if mod.startswith(
-                    (
-                        "resilimes.smt",
-                        "resilimes.optimize",
-                        "resilimes.planning",
-                        "resilimes.priority",
-                    )
-                ):
-                    violations.append(f"{rel.as_posix()} -> {mod} (non-adapter upstream import)")
-
-        # L0 types/ must stay stdlib-only.
-        if top == "types":
-            for mod in imports:
-                if mod.startswith("resilimes.") and not mod.startswith(
-                    "resilimes.scheduling.types"
-                ):
-                    violations.append(
-                        f"{rel.as_posix()} -> {mod} (types/ must not import siblings)"
-                    )
-
-        # state/ may only depend on types/ and constraints.protocol.
-        if top == "state":
-            for mod in imports:
-                if mod.startswith("resilimes.scheduling.") and not mod.startswith(
-                    (
-                        "resilimes.scheduling.state",
-                        "resilimes.scheduling.types",
-                        "resilimes.scheduling.constraints.protocol",
-                    )
-                ):
-                    violations.append(f"{rel.as_posix()} -> {mod} (state/ DAG violation)")
-
-        # constraints/ must not depend on solvers/ or control/ or state.transition.
-        if top == "constraints":
-            for mod in imports:
-                if mod.startswith(
-                    (
-                        "resilimes.scheduling.solvers",
-                        "resilimes.scheduling.control",
-                        "resilimes.scheduling.state.transition",
-                    )
-                ):
-                    violations.append(f"{rel.as_posix()} -> {mod} (constraints/ DAG violation)")
-
-    assert not violations, f"Scheduling DAG violations: {violations}"
+def test_legacy_scheduling_package_removed() -> None:
+    assert not (ROOT / "resilimes" / "scheduling").exists()

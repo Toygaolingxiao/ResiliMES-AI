@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from .events import EventKind, SimEvent
+from .hydrate import hydrate_from_cut
 from .model import (
     FactEntry,
     FamilyQueueState,
@@ -29,6 +30,7 @@ __all__ = [
     "ToolCoreState",
     "advance_until",
     "apply_action",
+    "hydrate_from_cut",
     "restore_state",
     "snapshot_state",
     "state_hash",

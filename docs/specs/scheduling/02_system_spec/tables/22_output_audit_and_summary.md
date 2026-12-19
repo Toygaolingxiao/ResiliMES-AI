@@ -1,8 +1,8 @@
 # 分表 22 · 排程输出汇总、审计、出处与上行反馈 Schema（`ScheduleOutput` 伴随表 & `ScheduleFeedback`）
 
-> **状态（2026-12-15）**：本规格已随 PR #215 合并进 `main`，契约版本为单一 `scheduling.io/v2`；23 份分表覆盖 `resilimes/schema/catalog.py` 的 41 个数据集（typed schema，#209），约束语义以 `docs/design/CONSTRAINT_MECHANISMS.md`（12 机制 + 约束表）为准，旧 33 类编号只作 legacy 追溯。本文件是契约层规格，不表示引擎已逐行实现约束表，也不表示 typed schema 已配线到生产消费者；实现状态以 Issue #211 为准。
+> **状态（2026-12-19）**：模块边界以 `docs/ARCHITECTURE.md` 为准。契约版本为单一 `scheduling.io/v2`；23 份分表覆盖 `resilimes/schema/catalog.py` 的 41 个数据集。约束语义以 12 机制 + 约束表为准。`what-next` / `where-next` 是 `ScheduleOutput` 的两个视图。本文件是分表字段定义，不表示规则 `schedule()` 已写出完整机台时间轴。
 
-- **所属规格**：`SCHED-SS-v2.3`（契约版本 `scheduling.io/v2`）
+- **所属规格**：`SCHED-SS-v2.4`（契约版本 `scheduling.io/v2`）
 - **定位**：与 [14_schedule_events.md](./14_schedule_events.md)（机台视角）和 [15_lot_plans_and_transfers.md](./15_lot_plans_and_transfers.md)（批次视角）共同组成完整的 `ScheduleOutput` 契约，完整定义 `PlanMeta`、`qtime_audit`、`unscheduled`、`PlanDiff`、`PlanMetrics`、`PlanProvenance` 与上行 `ScheduleFeedback` 的逐项字段与精确计算公式。
 
 ---
@@ -93,7 +93,7 @@
 
 ---
 
-## 6. `PlanProvenance`（求解出处与 P5 三档证据）
+## 6. `PlanProvenance`（求解出处与 explain 三档证据）
 
 | 字段名 | 类型 | 可空 | 说明 |
 |---|---|---|---|
@@ -108,9 +108,9 @@
 
 ---
 
-## 7. `ScheduleFeedback`（P3 与运行控制器上行反馈契约）
+## 7. `ScheduleFeedback`（运行控制器上行反馈契约）
 
-由 P3 派工层与重排控制器在每次偏离事件、每次重排完成后及周期心跳时生成，用于触发 `deviation_burst`、Q-time 风险告警以及向 P1 日计划汇总交期缺口：
+由运行控制器在每次偏离事件、每次重排完成后及周期心跳时生成，用于触发 `deviation_burst`、Q-time 风险告警以及向 `plan` 日计划汇总交期缺口：
 
 | 字段名 | 中文名 | 类型 | 可空 | 值域 / 说明 | 示例值 |
 |---|---|---|---|---|---|
@@ -120,6 +120,6 @@
 | `deviations_since_last_trigger` | 自上次触发以来的增量偏离数 | `int32` | 否 | `>= 0`，超过 `8` 触发 `deviation_burst` 并立即归零（防重排风暴） | `2` |
 | `deviation_by_reason` | 9 类偏离原因分布 | `dict[str, int]` | 否 | 键限定为第 4 册 §4.1 的 9 类标准偏离原因码 | `{"not_arrived": 3, "pm": 2}` |
 | `qtime_risk_lot_ids` | Q-time 风险 / 已违约告警批次列表 | `tuple[str, ...]` | 否 | 包含 `AT_RISK`、`BREACHED_AT_CUT` 及 `VIOLATED_NEW` 对应批次 ID | `("LOT-1001",)` |
-| `tool_group_utils` | 各机群实测利用率 | `dict[str, float]` | 否 | `{tool_group_id: [0.0, 1.0]}`，供 P1 校核产能假设 | `{"Litho_BE_1": 0.91}` |
+| `tool_group_utils` | 各机群实测利用率 | `dict[str, float]` | 否 | `{tool_group_id: [0.0, 1.0]}`，供 plan 校核产能假设 | `{"Litho_BE_1": 0.91}` |
 | `nervousness` | 最近一次生效计划的近窗变动率 | `float64` | 否 | `[0.0, 1.0]`，来自最近一次 `ACTIVE` 的 `PlanDiff.nervousness` | `0.12` |
-| `due_shortfall_lots` | 预计交期缺口明细 | `tuple[DueShortfallEntry, ...]` | 否 | 每项 `(lot_id, due_at_ms, est_finish_ms, shortfall_ms)`，记录供 P1 下一次日计划重算使用，不直接篡改当班交期 | `[{"lot_id": "LOT-1045", ...}]` |
+| `due_shortfall_lots` | 预计交期缺口明细 | `tuple[DueShortfallEntry, ...]` | 否 | 每项 `(lot_id, due_at_ms, est_finish_ms, shortfall_ms)`，记录供 plan 下一次日计划重算使用，不直接篡改当班交期 | `[{"lot_id": "LOT-1045", ...}]` |

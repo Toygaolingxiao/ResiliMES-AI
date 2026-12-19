@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import pytest
 
-from resilimes.scheduling.constraints import (
+from resilimes.contracts import KVPair
+from resilimes.judge import (
     ConstraintRow,
     ConstraintTableError,
     MasterRefSet,
@@ -14,7 +15,6 @@ from resilimes.scheduling.constraints import (
     SourceLayer,
     validate_and_build_table,
 )
-from resilimes.scheduling.types import KVPair
 
 
 def _pack() -> PackMeta:
@@ -148,7 +148,7 @@ def test_rejects_hard_m12_or_soft_hard_mechanism() -> None:
 
 
 def test_rejects_nan_inf_bool_weight_mutable_params_forged_hash_and_disabled_hard() -> None:
-    from resilimes.scheduling.constraints import ConstraintTable
+    from resilimes.judge import ConstraintTable
 
     for bad_w in (float("nan"), float("inf"), float("-inf"), True):
         bad_row = ConstraintRow(

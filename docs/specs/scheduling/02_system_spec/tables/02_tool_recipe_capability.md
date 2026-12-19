@@ -1,10 +1,10 @@
 # 分表 02 · 机台工艺资格表（`tool_recipe_capability.parquet`）
 
-> **状态（2026-12-15）**：本规格已随 PR #215 合并进 `main`，契约版本为单一 `scheduling.io/v2`；23 份分表覆盖 `resilimes/schema/catalog.py` 的 41 个数据集（typed schema，#209），约束语义以 `docs/design/CONSTRAINT_MECHANISMS.md`（12 机制 + 约束表）为准，旧 33 类编号只作 legacy 追溯。本文件是契约层规格，不表示引擎已逐行实现约束表，也不表示 typed schema 已配线到生产消费者；实现状态以 Issue #211 为准。
+> **状态（2026-12-19）**：模块边界以 `docs/ARCHITECTURE.md` 为准。契约版本为单一 `scheduling.io/v2`；23 份分表覆盖 `resilimes/schema/catalog.py` 的 41 个数据集。约束语义以 12 机制 + 约束表为准。`what-next` / `where-next` 是 `ScheduleOutput` 的两个视图。本文件是分表字段定义，不表示规则 `schedule()` 已写出完整机台时间轴。
 
 - **表名**：`tool_recipe_capability`（以 `v2` 为主并完整吸收 `catalog.py` v1 列）
 - **类别**：高基数准静态主数据（1 对多关系，独立文件不与 `tools.parquet` 混存）
-- **刷新频率**：分钟级或 MES 资格变更事件增量刷新（最终执行前 P3 仍做实时 recipe 检查）
+- **刷新频率**：分钟级或 MES 资格变更事件增量刷新（最终执行前 MES 仍做实时 recipe 检查）
 - **主键（PK）**：`(snapshot_id, tool_id, unit_id, logical_recipe_id)`（`unit_id` 非空，整机通用填 `"ALL"`，避免多腔机台不同腔体同 recipe 主键冲突；`v1` 导入时自动填充 `unit_id = "ALL"`）
 - **排序键（Sort By）**：`logical_recipe_id, tool_id, unit_id`
 
