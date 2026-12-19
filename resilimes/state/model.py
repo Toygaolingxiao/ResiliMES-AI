@@ -5,7 +5,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
-from ..types.common import Lifecycle
+from resilimes.contracts.common import Lifecycle
+
 from .events import EventKind, SimEvent
 
 

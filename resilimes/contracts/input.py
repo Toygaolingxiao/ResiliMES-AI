@@ -1,4 +1,4 @@
-"""Immutable ScheduleInput contract types (L0, scheduling.io/v2, stdlib only)."""
+"""Immutable ScheduleInput contract types (scheduling.io/v2, stdlib only)."""
 
 from __future__ import annotations
 

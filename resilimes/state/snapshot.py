@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import json
 
-from ..types.common import Lifecycle, canonical_json, canonical_sha256
+from resilimes.contracts.common import Lifecycle, canonical_json, canonical_sha256
+
 from .events import EventKind, SimEvent
 from .model import (
     FamilyQueueState,

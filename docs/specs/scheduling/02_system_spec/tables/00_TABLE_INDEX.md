@@ -1,9 +1,9 @@
 # 排程全量分表项目定义书总索引（8 大业务域 · `v2` 为主并完整吸收 41 张 `catalog.py` 表）
 
-> **状态（2026-12-15）**：本规格已随 PR #215 合并进 `main`，契约版本为单一 `scheduling.io/v2`；23 份分表覆盖 `resilimes/schema/catalog.py` 的 41 个数据集（typed schema，#209），约束语义以 `docs/design/CONSTRAINT_MECHANISMS.md`（12 机制 + 约束表）为准，旧 33 类编号只作 legacy 追溯。本文件是契约层规格，不表示引擎已逐行实现约束表，也不表示 typed schema 已配线到生产消费者；实现状态以 Issue #211 为准。
+> **状态（2026-12-19）**：模块边界以 `docs/ARCHITECTURE.md` 为准。契约版本为单一 `scheduling.io/v2`；23 份分表覆盖 `resilimes/schema/catalog.py` 的 41 个数据集。约束语义以 12 机制 + 约束表为准。`what-next` / `where-next` 是 `ScheduleOutput` 的两个视图。本文件是分表字段定义，不表示规则 `schedule()` 已写出完整机台时间轴。
 
-- **所属规格**：`SCHED-SS-v2.3`（契约版本 `scheduling.io/v2`）/ 附属分表定义目录
-- **日期**：2026-12-14
+- **所属规格**：`SCHED-SS-v2.4`（契约版本 `scheduling.io/v2`）/ 附属分表定义目录
+- **日期**：2026-12-19
 - **设计原则（全量蓝图、以 `v2` 为主吸收 `v1`、分期实现）**：
   - **全量覆盖与向上吸收**：完整覆盖 `resilimes/schema/catalog.py` 全部 **41 张列式表（39 输入 + 2 输出）**，同时以 `schema/v2` 为主设计并零删减吸收 `v1` 必需列（含全部 `snapshot_id`、`source_row_hash`、`schedule_events` 25 列、`inhibit_rules` M01 `eligibility.inhibit` 4 列等），补齐 6 张 `v2` 扩展持久化表及运行态动态断面/输出/审计/反馈表。
   - **编码分期启用**：标记 **`v1 Must`** 的表在阶段 3–7 底座中优先实现（足够跑通 24h 全厂排程与论文实验）；标记 **`v2 预留`** 的表仅保留 Schema、接口与空表兼容，后续按需开启。
@@ -60,14 +60,14 @@
 | `lots`（`v1` 输入表）→ `fab_cut.lot_states` | [12_lot_state_cut.md](./12_lot_state_cut.md) | **`v1 Must`** | 批次物理四态、正交返工、开工时刻、前道记录、FOUP、三级位置及 `lots(v1)` 映射 |
 | `fab_cut.tool_states` | [11_tool_state_cut.md](./11_tool_state_cut.md) | **`v1 Must`** | 设备 E10、多槽位在制、`SBY` 子单元历史、`port_states[]` |
 | `fab_cut.active_qtimes` / `aux_states` / `group_wip` | [13_active_qtime_and_aux_cut.md](./13_active_qtime_and_aux_cut.md) | **`v1 Must`** | 已开 Q-time（链式+嵌套）、光罩占用、折算合批与扣 PM 的机群负荷 |
-| `carry_over`（上一版 `ScheduleOutput` 输入）& `targets` | [23_carry_over_and_targets_cut.md](./23_carry_over_and_targets_cut.md) | **`v1 Must`** | 上版计划头信息、继承冻结负荷、8 类解冻明细、上版队列/目标快照、P1 缓存引用与 P4 目标 |
+| `carry_over`（上一版 `ScheduleOutput` 输入）& `targets` | [23_carry_over_and_targets_cut.md](./23_carry_over_and_targets_cut.md) | **`v1 Must`** | 上版计划头信息、继承冻结负荷、8 类解冻明细、上版队列/目标快照、plan 缓存引用与 priority 目标 |
 
 ## 域 H · 排程输出与双视角（`ScheduleOutput` 完整输出集）
 | 物理表名 / 输出对象 | 分表文档 | 实现期 | 说明 |
 |---|---|---|---|
 | `schedule_events`、`tool_nonprod_events`（`v2` 新增）、`aux_resource_events` | [14_schedule_events.md](./14_schedule_events.md) | **`v1 Must`** | 机台视角（`what-next`）：生产吸收 `v1` 全部 25 列并扩展 `v2` 4 列，非生产拆表，甘特合并渲染 |
 | `lot_plans` & `transfer_events`（`v2` 新增） | [15_lot_plans_and_transfers.md](./15_lot_plans_and_transfers.md) | **`v1 Must`** | 批次视角（`where-next`）：加工、`SKIPPED`、`TRANSFER`、物理二次搬送与违规改派 |
-| `PlanMeta`、`qtime_audit`、`unscheduled`、`PlanDiff`、`PlanMetrics`、`PlanProvenance`、`ScheduleFeedback` | [22_output_audit_and_summary.md](./22_output_audit_and_summary.md) | **`v1 Must`** | 计划元信息、Q-time 审计（含 `LIVE_AT_HORIZON`）、未排清单、近窗变动率公式、预期 KPI、P5 出处与上行反馈 |
+| `PlanMeta`、`qtime_audit`、`unscheduled`、`PlanDiff`、`PlanMetrics`、`PlanProvenance`、`ScheduleFeedback` | [22_output_audit_and_summary.md](./22_output_audit_and_summary.md) | **`v1 Must`** | 计划元信息、Q-time 审计（含 `LIVE_AT_HORIZON`）、未排清单、近窗变动率公式、预期 KPI、explain 出处与上行反馈 |
 
 ---
 

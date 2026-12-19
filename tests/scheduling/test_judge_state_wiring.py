@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from resilimes.scheduling.constraints import (
+from resilimes.contracts import KVPair, Lifecycle, LoadLotMember
+from resilimes.judge import (
     CandidateAction,
     ConstraintRegistry,
     ConstraintRow,
@@ -11,10 +12,10 @@ from resilimes.scheduling.constraints import (
     SourceLayer,
     validate_and_build_table,
 )
-from resilimes.scheduling.constraints.mechanisms.m02_time_window import TimeWindowRecord
-from resilimes.scheduling.constraints.mechanisms.m03_route_stack import PrecedenceRecord
-from resilimes.scheduling.constraints.mechanisms.m09_time_lag import TimeLagWindowRecord
-from resilimes.scheduling.state import (
+from resilimes.judge.mechanisms.m02_time_window import TimeWindowRecord
+from resilimes.judge.mechanisms.m03_route_stack import PrecedenceRecord
+from resilimes.judge.mechanisms.m09_time_lag import TimeLagWindowRecord
+from resilimes.state import (
     FactEntry,
     FamilyQueueState,
     LotCoreState,
@@ -22,7 +23,6 @@ from resilimes.scheduling.state import (
     StateWorkspace,
     ToolCoreState,
 )
-from resilimes.scheduling.types import KVPair, Lifecycle, LoadLotMember
 
 
 def test_judge_wired_to_real_state_and_workspace_runs_all_four_mechanisms_without_unknown() -> None:

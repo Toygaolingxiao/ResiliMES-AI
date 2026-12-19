@@ -4,17 +4,17 @@ from __future__ import annotations
 
 import pytest
 
-from resilimes.scheduling.adapters import build_smt2020_schedule_input
-from resilimes.scheduling.constraints import CandidateAction, ConstraintRegistry
-from resilimes.scheduling.cut import (
+from resilimes.contracts import E10State, Lifecycle, LoadLotMember
+from resilimes.contracts.input import LotCutEntry, ToolCutEntry
+from resilimes.dataplat.adapters import build_smt2020_schedule_input
+from resilimes.dataplat.cut import (
     CutConfig,
     CutValidationError,
-    build_initial_state_and_table,
     build_schedule_input,
 )
-from resilimes.scheduling.state import StateWorkspace
-from resilimes.scheduling.types import E10State, Lifecycle, LoadLotMember
-from resilimes.scheduling.types.input import LotCutEntry, ToolCutEntry
+from resilimes.judge import CandidateAction, ConstraintRegistry
+from resilimes.schedule.bootstrap import build_initial_state_and_table
+from resilimes.state import StateWorkspace
 
 
 def test_smt2020_raw_data_builds_reconciled_deterministic_schedule_input_and_wires_to_l2() -> None:

@@ -1,6 +1,6 @@
 # 分表 01 · 机台基础主数据（`tools.parquet`）
 
-> **状态（2026-12-15）**：本规格已随 PR #215 合并进 `main`，契约版本为单一 `scheduling.io/v2`；23 份分表覆盖 `resilimes/schema/catalog.py` 的 41 个数据集（typed schema，#209），约束语义以 `docs/design/CONSTRAINT_MECHANISMS.md`（12 机制 + 约束表）为准，旧 33 类编号只作 legacy 追溯。本文件是契约层规格，不表示引擎已逐行实现约束表，也不表示 typed schema 已配线到生产消费者；实现状态以 Issue #211 为准。
+> **状态（2026-12-19）**：模块边界以 `docs/ARCHITECTURE.md` 为准。契约版本为单一 `scheduling.io/v2`；23 份分表覆盖 `resilimes/schema/catalog.py` 的 41 个数据集。约束语义以 12 机制 + 约束表为准。`what-next` / `where-next` 是 `ScheduleOutput` 的两个视图。本文件是分表字段定义，不表示规则 `schedule()` 已写出完整机台时间轴。
 
 - **表名**：`tools`（`schema/v2` 主表，完整吸收 `catalog.py` v1 `tools` 与 `tool_groups` 全部列；`v1` 导入适配器按 `(snapshot_id, tool_id)` 自动连接 `tools + tool_groups`；端口主数据见独立分表 [17_tool_ports.md](./17_tool_ports.md)）
 - **类别**：静态 / 准静态主数据（独立 Parquet 文件 + 内存只读缓存）
@@ -25,7 +25,7 @@
 | `location_id` | 物理位置编码 | `id` | `str` | FK → `locations` | 否 | `v1 (tool_groups)` | 非空字符串 | 精确位置 ID，作为搬送路径 `source/destination_location_id` 键 | `"LOC-F1-B03"` |
 | `unit_ids` | 腔体 / Tube 列表 | `list<id>` | `tuple[str, ...]` | — | 否 | `v2` | 至少 1 项（单腔机填 `["MAIN"]`） | 机台内部物理腔体、炉管（Tube）或子处理单元标识，与 `ToolStateCut.unit_history` 对应 | `["CH-A", "CH-B"]` |
 | `load_port_count` | 外部装卸口数 | `int32` | `int` | — | 否 | `v2` | `>= 1` | 机台物理外部 FOUP 装载口数量（对应 `tool_ports`） | `3` |
-| `internal_carrier_buffer_capacity` | 机台内部载具缓存槽位数 | `int32` | `int` | — | 否 | `v2` | `>= 0`（非批单机填 `0`，炉管填内缓存槽位数如 `12–25`） | 炉管内部 cassette stocker / 机台内置 FOUP 暂存槽位数；P2 冻结区 FOUP 容量上限为 `可用进料口数 + internal_carrier_buffer_capacity` | `24` |
+| `internal_carrier_buffer_capacity` | 机台内部载具缓存槽位数 | `int32` | `int` | — | 否 | `v2` | `>= 0`（非批单机填 `0`，炉管填内缓存槽位数如 `12–25`） | 炉管内部 cassette stocker / 机台内置 FOUP 暂存槽位数；`schedule` 冻结区 FOUP 容量上限为 `可用进料口数 + internal_carrier_buffer_capacity` | `24` |
 | `port_aggregation_rule` | 多端口排除聚合规则 | `id` | `str` | — | 否 | `v2` | `"any_port" \| "all_port" \| "highest_priority_port"`（默认 `"any_port"`） | M01 `eligibility.tool_mode` 机台多端口聚合口径，结合 `tool_ports` 判定整机是否排除 | `"any_port"` |
 | `max_parallel_count` | 最大并行加工数 | `int32` | `int` | — | 否 | `v1` | `>= 1`（`<= len(unit_ids)`） | 同一时刻整机最多同时加工的 Load 数（单腔为 1，多腔可 `> 1`，对应 M04 `capacity.parallel_batch`） | `2` |
 | `is_batch_tool` | 是否批处理设备 | `bool` | `bool` | — | 否 | `v2` | `true / false` | 标记炉管/湿法槽等合批设备 | `false` |

@@ -4,7 +4,7 @@
 
 The user is a fab shift lead. A schedule over 1,313 tools, 2,156 lots and 264 Q-time limits cannot be read on the floor, so people override it, often by filling an idle gap that was protecting a downstream Q-time window. ResiliMES answers "why is this lot here, why is this tool idle?" from the decision record, right on the Gantt, before anyone overrides.
 
-## Status as of 2026-12-18 (after #230/#231/#232)
+## Status as of 2026-12-19
 
 The running scheduler is the rule kernel described below; its headline
 numbers are CI-locked (published book, seeds 1–3, 7 days: 71 avoidable
@@ -38,13 +38,13 @@ contract, not current runtime behaviour:
   (C22 mask details, per-class Tests list, per-class unknown triggers,
   horizon-incomplete report format, evidence entity/time fields) were
   carried into the new documents in #232.
-- Slice 1 scheduling core (`resilimes/scheduling/`, #227) plus V-Model
-  documents (#226) and the SCHED-MA-v1.0 macro design (#228) landed
-  2026-12-17. Slice 1 implements mechanisms M01/M02/M03/M09/M12 and a
-  Sans-I/O state kernel, unit-tested in isolation — it has **zero
-  production consumers** (only `tests/scheduling/` imports it; an
-  import-DAG test forbids production packages from importing it) and is
-  not wired into dispatch, KPI, RL, the simulator, or the console.
+- The scheduling core is split into `contracts`, `dataplat`, `judge`,
+  `state`, `validate`, and `schedule` (see `docs/ARCHITECTURE.md`).
+  Mechanisms M01/M02/M03/M09/M12 and the Sans-I/O state kernel remain
+  unit-tested in isolation. Production packages still must not import
+  the new core. `schedule()` hydrates state and loads the default
+  constraint table; rule construction has not yet written tool
+  timelines. The `resilimes/scheduling/` shim package is removed.
   5 of 12 mechanisms is not 33 classes implemented. The old-plan issues
   were closed on 2026-12-18 (#170, #177, #181, #202, #138, #116, #146,
   #147, #148; reasons point to #224/#231). Owner rulings recorded in
@@ -255,10 +255,10 @@ Nemotron turns a dispatcher sentence into one tool call, and later turns the eng
 
 Nightshift can point `NEMOTRON_MODEL` at a local on-prem model and keep the same lanes. This repo does not add a second client for that. Nightshift stays the provider.
 
-Details: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Sponsor write-up: [docs/SPONSOR_TECH.md](docs/SPONSOR_TECH.md).
+Architecture: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Sponsor write-up: [docs/SPONSOR_TECH.md](docs/SPONSOR_TECH.md).
 
-Product split and feasibility plan (zh): [docs/PRODUCT_ARCHITECTURE.md](docs/PRODUCT_ARCHITECTURE.md).
-Development architecture (zh): [docs/DEV_ARCHITECTURE.md](docs/DEV_ARCHITECTURE.md).
+Product boundary (zh): [docs/PRODUCT_ARCHITECTURE.md](docs/PRODUCT_ARCHITECTURE.md).
+Development order (zh): [docs/DEV_ARCHITECTURE.md](docs/DEV_ARCHITECTURE.md).
 
 ## Quick start
 

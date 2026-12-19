@@ -1,6 +1,6 @@
 # 分表 17 · 机台装卸口主数据（`tool_ports.parquet`）
 
-> **状态（2026-12-15）**：本规格已随 PR #215 合并进 `main`，契约版本为单一 `scheduling.io/v2`；23 份分表覆盖 `resilimes/schema/catalog.py` 的 41 个数据集（typed schema，#209），约束语义以 `docs/design/CONSTRAINT_MECHANISMS.md`（12 机制 + 约束表）为准，旧 33 类编号只作 legacy 追溯。本文件是契约层规格，不表示引擎已逐行实现约束表，也不表示 typed schema 已配线到生产消费者；实现状态以 Issue #211 为准。
+> **状态（2026-12-19）**：模块边界以 `docs/ARCHITECTURE.md` 为准。契约版本为单一 `scheduling.io/v2`；23 份分表覆盖 `resilimes/schema/catalog.py` 的 41 个数据集。约束语义以 12 机制 + 约束表为准。`what-next` / `where-next` 是 `ScheduleOutput` 的两个视图。本文件是分表字段定义，不表示规则 `schedule()` 已写出完整机台时间轴。
 
 - **表名**：`tool_ports`（以 `v2` SEMI E87 物理装卸口设计为主，按 1 行/端口组织，并完整吸收 `catalog.py` v1 的 `port_mode_id / mode_priority / is_enabled` 端口模式列；实时占用态存放在分表 11 `tool_state_cut.port_states[]`）
 - **类别**：准静态主数据（独立 Parquet 文件 + 内存只读缓存）
@@ -30,12 +30,12 @@
 
 ---
 
-## 2. P2 排程层 vs P3/MCS 派工层的 Port 分工与炉管内缓存规则
+## 2. `schedule` vs MCS 的 Port 分工与炉管内缓存规则
 
-1. **P2 排程层（24h 视界）不提前写死 `LP1` vs `LP2`**：
-   - P2 校验三项硬条件：
+1. **`schedule`（24h 视界）不提前写死 `LP1` vs `LP2`**：
+   - `schedule` 校验三项硬条件：
      1. 按 `tools.port_aggregation_rule`（`any_port / all_port / highest_priority_port`）结合 `is_enabled` 与 `port_mode` 确认机台未被 M01 `eligibility.tool_mode` 排除（规则或模式缺失判 `unknown`）；
      2. 目标机台至少存在 1 个 `port_direction ∈ {"LOAD", "BOTH"}`、`is_enabled == true`、`port_mode != "EXCLUDED"`、运行态非 `DOWN` 且兼容批次 `carrier_type / sub_lot_type` 的进料端口（`allowed_carrier_types is None` 判 `unknown`；无兼容口判 `denied`）；
      3. 机台 `FROZEN` 区提前锁定归属的 FOUP 总数 **`<= 当前可用进料端口数 + tools.internal_carrier_buffer_capacity`**（非批单机内缓存为 `0`，300mm 扩散炉内缓存为 `12–25`，保证 6-lot 合批能正常进入冻结区而不突破物理暂存容量）。
-2. **P3 实时派工 / MCS（搬送下发瞬间）分配具体 `port_id`**：
+2. **MCS（搬送下发瞬间）分配具体 `port_id`**：
    - 消费 `where-next` 的 `target_tool_id` 时，实时读取 `ToolStateCut.port_states[]`，挑选一个状态为 `EMPTY` 且满足 `allowed_carrier_types / allowed_sub_lot_types` 的 `port_id`，立即置为 `RESERVED(lot_id)` 后下发 OHT 分批搬运。

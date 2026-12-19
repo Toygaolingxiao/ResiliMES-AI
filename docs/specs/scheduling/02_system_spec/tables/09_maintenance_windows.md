@@ -1,6 +1,6 @@
 # 分表 09 · 机台保养与计划停机日历（`maintenance_windows.parquet`）
 
-> **状态（2026-12-15）**：本规格已随 PR #215 合并进 `main`，契约版本为单一 `scheduling.io/v2`；23 份分表覆盖 `resilimes/schema/catalog.py` 的 41 个数据集（typed schema，#209），约束语义以 `docs/design/CONSTRAINT_MECHANISMS.md`（12 机制 + 约束表）为准，旧 33 类编号只作 legacy 追溯。本文件是契约层规格，不表示引擎已逐行实现约束表，也不表示 typed schema 已配线到生产消费者；实现状态以 Issue #211 为准。
+> **状态（2026-12-19）**：模块边界以 `docs/ARCHITECTURE.md` 为准。契约版本为单一 `scheduling.io/v2`；23 份分表覆盖 `resilimes/schema/catalog.py` 的 41 个数据集。约束语义以 12 机制 + 约束表为准。`what-next` / `where-next` 是 `ScheduleOutput` 的两个视图。本文件是分表字段定义，不表示规则 `schedule()` 已写出完整机台时间轴。
 
 - **表名**：`maintenance_windows`（以 `v2` 为主并完整吸收 `catalog.py` v1 全部列，对应计划保养日历与 SMT2020 `pmcal.txt`）
 - **类别**：准静态计划数据（独立 Parquet 文件，小时级或 CMMS 保养计划变更时刷新）
@@ -24,7 +24,7 @@
 | `ends_at` | 计划结束时间 | `timestamp[us, UTC]` | `int` (`ends_at_ms`) | — | 否 | `v1` | 严格 `> starts_at` | 保养窗口右开端点（半开区间 `[starts_at, ends_at)`） | `2026-12-14T10:00:00Z` |
 | `is_active` | 是否生效 | `bool` | `bool` | — | 否 | `v1` | `true / false` | 标记该保养窗口当前是否启用；仅 `true` 参与排程阻塞与甘特生成 | `true` |
 | `is_movable` | 是否允许排程挪动 | `bool` | `bool` | — | 否 | `v2` | `true / false`（v1 默认 `false`） | v1 固定日历不挪动 PM；预留给 v2 PM-排程联合优化 | `false` |
-| `pm_description` | 保养内容说明 | `utf8` | `str \| None` | — | 是 | `v2` | 可空 | 展示在甘特悬停提示与 P5 解释中 | `"Weekly laser calibration"` |
+| `pm_description` | 保养内容说明 | `utf8` | `str \| None` | — | 是 | `v2` | 可空 | 展示在甘特悬停提示与 explain 解释中 | `"Weekly laser calibration"` |
 | `mdm_version` | 主数据版本号 | `id` | `str` | — | 否 | `v2` | 非空字符串 | 版本溯源 | `"mdm-20261214-01"` |
 | `source_row_hash` | 来源行哈希 | `utf8` | `str \| None` | — | 是 | `v1` | 可空 | 导入审计哈希 | `"sha256:..."` |
 

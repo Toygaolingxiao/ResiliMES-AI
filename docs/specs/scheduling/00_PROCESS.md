@@ -1,29 +1,40 @@
 # 00 · 流程总览（V-Model）
 
-状态：设计稿（2026-12-17）。目标：真搭起完整排程框架并能跑。
-验收锚点：新框架读 SMT2020 断面、强规则派工跑 48h、validator 复算
-零违规、KPI 与现有基线对拍一致。
+状态：设计稿（2026-12-19）。模块边界以 [`docs/ARCHITECTURE.md`](../../ARCHITECTURE.md) 为准。
+产品交付物是 `ScheduleOutput`。`what-next` / `where-next` 是这份计划的两个视图。
+验收锚点：新框架读 SMT2020 断面、规则 `schedule()` 跑 48h、validator 复算零硬违规、
+KPI 与现有基线对拍一致。对拍完成前，锁定 KPI 仍由 `smt` / `dispatch` 对照臂跑出。
 
 ## 1. 现状定位
 
-现有 Phase1 要件（`01_REQUIREMENTS.md`，SCHED-RD-v1.1）、Phase2 系统
-式样（`02_system_spec/` 五册 + 23 分表，SCHED-SS-v2.3）、Phase3 基本
-设计（`03_BASIC_DESIGN.md`，SCHED-BD-v1.1，BD-01..04）**文档已完成并
-合并**，但停在 V 左侧：未进入实装，typed schema 零生产消费者、33 类
-约束引擎未逐类实现（挂 Issue #211）。
+V-Model 左侧四份设计按现行架构改订：
 
-五件套完成度（2026-12-17 盘点）：
+| 阶段 | 文件 | 编号 | 内容状态 |
+|---|---|---|---|
+| 1 要件 | `01_REQUIREMENTS.md` + 补遗 | `SCHED-RD-v1.2` | 目标、范围、REQ 编号按 2026-12-19 模块改写；补遗续编 F-19 起 |
+| 2 系统式样 | `02_system_spec/` 五册 + 23 分表 + 补遗 | `SCHED-SS-v2.4` | 断面、双视图、机制判定、生命周期、求解接口按模块改写 |
+| 3 基本设计 | `03_BASIC_DESIGN.md` + 补遗 + 宏观算法册 | `SCHED-BD-v1.2` | 包边界、判定顺序、组件职责按 `contracts` / `dataplat` / `judge` / `state` / `schedule` / `validate` 改写 |
+| 4 详细设计 | `04_DETAIL_DESIGN.md` | `SCHED-DD-v1.0` | 字段、伪代码、现行契约与目标契约对照 |
+
+代码现状（2026-12-19，不作为设计已完成的依据）：
+
+- 新核包已拆开。`CutBuilder` 只出 `ScheduleInput`。水合在 `state.hydrate`。
+- `schedule()` 能水合和装表，规则构造尚未写入机台时间轴。未排出的 lot 记入 `unscheduled`，计划保持 `DRAFT`。
+- 默认约束表目前只有 M02 / M03 / M09 / M12 四行。M01 资格行尚未进默认表；候选机台清单由 `dataplat` 写入断面。
+- 现行 `ScheduleInput` / `ScheduleOutput` 是 Wave-1 子集。第 1、2 册的完整字段是目标契约。
+- `smt` / `dispatch` / `api` 仍是对照臂与现行 serve 入口。对拍通过前不撤。
+
+五件套完成度（2026-12-19）：
 
 | 件 | 内容 | 设计状态 |
 |---|---|---|
-| 1 | 输入断面 | 扎实：Phase2 第 1 册 + 23 分表 + typed schema 41 数据集（39 输入 + 2 输出） |
-| 2 | 约束判定 | 弱：三值框架有，33 类是功能点清单非机制清单；机制稿 `docs/design/CONSTRAINT_MECHANISMS.md` 已出（12 机制 + 约束表 + K 编号） |
-| 3 | 派工/求解 | 接口有、内部薄：Scheduler 协议与三类解法接入已定，判定/掩码内部未定 |
-| 4 | 状态推进 | 无设计：全埋在 `smt/simulate.py` 的 `_Sim`（2,958 行）里 |
-| 5 | 输出+复算 | 输出完整（双视图），复算规则被 33 类拖累 |
+| 1 | 输入断面 | 第 1 册 + 23 分表给出目标契约。现行代码切出 Wave-1 子集 |
+| 2 | 约束判定 | 第 3 册以 12 机制 + 约束表为基准。M01/M02/M03/M09/M12 已有判定代码 |
+| 3 | 排程/求解 | 第 5 册与宏观册给出规则 / CP-SAT / RL 接入。规则构造尚未写入时间轴 |
+| 4 | 状态推进 | 详细设计按 `state` 包字段写。水合与转移函数已落地，规则构造循环未接 |
+| 5 | 输出+复算 | 第 2 册给出双视图。`validate` 目前核对 hash、双射、区间与未排互斥 |
 
-本次工作：**补齐 2/3/4/5 四件的式样与设计，并把流程后半段（详细
-设计→实装→测试→验收）定义出来**。不推翻 Phase1-3，只补遗和续写。
+G1–G4 尚未按 2026-12-19 改订稿重新评审。本目录文件是改订设计稿，不是已通过的定稿。
 
 ## 2. V-Model 阶段划分
 
@@ -37,11 +48,11 @@
 
 | 阶段 | 产出物 | 本目录文件 | 对应测试阶段 |
 |---|---|---|---|
-| 1 要件定义 | 要件定义书 + 补遗 | 既有 `01_REQUIREMENTS.md` + `01_REQUIREMENTS_ADDENDUM.md` | 验收测试 |
-| 2 系统式样 | 系统式样书五册 + 补遗 | 既有 `02_system_spec/` + `02_SYSTEM_SPEC_ADDENDUM.md` | 系统测试 |
-| 3 基本设计 | 基本设计书 + 补遗 | 既有 `03_BASIC_DESIGN.md` + `03_BASIC_DESIGN_ADDENDUM.md` | 结合测试 |
-| 4 详细设计 | 详细设计书 | `04_DETAIL_DESIGN.md`（新增） | 单体测试 |
-| 5 实装 | `resilimes/scheduling/` 代码 | 仓库（BD-01 新包） | — |
+| 1 要件定义 | 要件定义书 + 补遗 | `01_REQUIREMENTS.md` + `01_REQUIREMENTS_ADDENDUM.md` | 验收测试 |
+| 2 系统式样 | 系统式样书五册 + 补遗 | `02_system_spec/` + `02_SYSTEM_SPEC_ADDENDUM.md` | 系统测试 |
+| 3 基本设计 | 基本设计书 + 补遗 | `03_BASIC_DESIGN.md` + `03_BASIC_DESIGN_ADDENDUM.md` + `03_MACRO_AND_ALGORITHM_DESIGN.md` | 结合测试 |
+| 4 详细设计 | 详细设计书 | `04_DETAIL_DESIGN.md` | 单体测试 |
+| 5 实装 | `contracts` / `dataplat` / `judge` / `state` / `schedule` / `validate` | 仓库（BD-01 模块） | — |
 | 6 单体测试 | 单元/属性测试 | `05_TEST_PLAN.md` §2 | 对 4 |
 | 7 结合测试 | 组件间契约测试 | `05_TEST_PLAN.md` §3 | 对 3 |
 | 8 系统测试 | 端到端 + 对拍 | `05_TEST_PLAN.md` §4 | 对 2 |
@@ -55,7 +66,7 @@
 
 | 层 | 编号形式 | 例 |
 |---|---|---|
-| 要件 | `REQ-F/C/E/NF-nn`（延续既有，F 至 18、C 至 10、E 至 05、NF 至 07，补遗续编） | REQ-F-19 |
+| 要件 | `REQ-F/C/E/NF-nn`（既有 F 至 18、C 至 10、E 至 05、NF 至 07，补遗续编） | REQ-F-19 |
 | 式样 | `SPEC-<域>-nn`，域 = IN/JDG/SOL/STA/VAL | SPEC-JDG-03 |
 | 基本设计裁定 | `BD-nn`（既有 01..04，补遗续编） | BD-05 |
 | 详细设计 | `DD-<域>-nn`，域同式样 | DD-STA-07 |
@@ -69,41 +80,42 @@
    一条 SPEC、每条 SPEC 至少一条 DD 或 BD、每条 DD 至少一个 UT、
    每条 REQ 至少一个 AT/ST。
 3. 旧 C01–C33 编号只作 `legacy_ids` 追溯，新条目引用机制 M01–M12
-   与行 id（约束重构稿 §8 的 K 编号作阅读顺序）。
+   与行 id（约束重构稿 §8 的 K 编号作阅读顺序）。系统式样五册与分表
+   不出现退役 C 编号。
 
-## 4. 评审门（阶段出口标准）
+## 4. 评审点（阶段出口标准）
 
-| 门 | 出口标准 |
+| 评审点 | 出口标准 |
 |---|---|
 | G1 要件 | 每条要件可验收（有判定方法）；验收锚点数字钉死；无实现词 |
 | G2 式样 | 外部行为无歧义：三值语义、错误码、报告格式齐全；每条式样追溯到要件 |
 | G3 基本设计 | 包/组件/依赖 DAG 无环；接口签名齐全；与 BD-01..04 冲突处明说并裁定 |
-| G4 详细设计 | 字段级完整：状态字段与 `simulate.py` 实测一致；伪代码可直译；每条 DD 有 UT 对应 |
+| G4 详细设计 | 字段级完整：状态字段与现行 `state` 包一致，目标字段与第 1、2 册对照；伪代码可直译；每条 DD 有 UT 对应 |
 | G5 实装 | ruff/mypy 过；单向依赖测试过；既有基线零漂移（REQ-NF-04） |
 | G6 单体 | UT 全绿；边界（等号/unknown/重复实例）覆盖 |
-| G7 结合 | IT 全绿：断面→判定→派工→推进→复算全链在合成小例上跑通 |
-| G8 系统 | ST 全绿：48h 对拍 KPI 逐位一致、validator 零违规 |
+| G7 结合 | IT 全绿：断面→判定→排程→推进→复算全链在合成小例上跑通 |
+| G8 系统 | ST 全绿：48h 对拍 KPI 逐位一致、validator 零硬违规 |
 | G9 验收 | AT 全绿并留判定记录；未过项明说，不许带病验收 |
 
-门不过不进下一阶段；后阶段发现前阶段错误，改前阶段文档并重新评审，
+评审点不过不进下一阶段；后阶段发现前阶段错误，改前阶段文档并重新评审，
 不许在代码里私自修正语义。
 
-## 5. 与现有 Phase1/2/3 的关系
+## 5. 与既有文档的关系
 
 | 现有文档 | 处置 |
 |---|---|
-| `01_REQUIREMENTS.md` | 沿用；补遗续编 REQ-F-19 起，不改原文 |
-| `02_system_spec/` 五册 | 沿用；补遗补 2/3/4/5 四件外部式样。注：第 3 册以 C 编号为语义基准，补遗将其降为 legacy，机制/行 id 为新基准（冲突明说，见 02 补遗 §0） |
-| `02_system_spec/tables/` 23 分表 | 沿用不动 |
-| `03_BASIC_DESIGN.md` BD-01..04 | 沿用；补遗续编 BD-05 起。BD-03 Wave1 组件清单不变，补遗给每个组件定内部结构 |
-| `docs/design/CONSTRAINT_SEMANTICS.md`（33 类） | 退役路径按约束重构稿 §6.2：加横幅、legacy 追溯，边界细节搬进机制 |
-| `docs/design/CONSTRAINT_MECHANISMS.md` | 输入材料，内容分发进 02/03/04 补遗后归档 |
+| `01_REQUIREMENTS.md` | 2026-12-19 按现行架构改订为 `SCHED-RD-v1.2`。补遗续编 REQ-F-19 起 |
+| `02_system_spec/` 五册 | 2026-12-19 按现行模块与机制基准改订。第 3 册以机制 / 行 id 为语义基准 |
+| `02_system_spec/tables/` 23 分表 | 字段定义沿用；消费方按 `docs/ARCHITECTURE.md` 改为计划视图与 MCS |
+| `03_BASIC_DESIGN.md` BD-01..04 | 2026-12-19 改订。判定顺序改为机制 + K 编号段。补遗续编 BD-05 起 |
+| `docs/design/CONSTRAINT_SEMANTICS.md`（33 类） | 退役。边界细节已搬进机制稿。legacy 映射只留在 `CONSTRAINT_MECHANISMS.md` §6.1 |
+| `docs/design/CONSTRAINT_MECHANISMS.md` | 阶段 2/3 输入。内容已分发进 02/03/04 |
 
 红线（全流程）：无公司名/地名/产品名；小众约束泛化命名；站点客制规则
 只标「站点配置」；整套启用行清单不作为示例整体发布。站点表与公开示例表物理
 分开。
 
-## 6. 规模基线（实测，2026-12-17）
+## 6. 规模基线（实测）
 
 SMT2020：family 106、机台 1,313、area（STNGRP）12、lot 2,156、
 路线 10 条（242–583 步）、产品 10、recipe 741、PM 行 79、setup 边

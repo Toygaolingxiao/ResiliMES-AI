@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from .defaults import default_constraint_table
 from .protocol import (
     CandidateAction,
     ConstraintEngine,
@@ -43,5 +44,6 @@ __all__ = [
     "SourceLayer",
     "StateView",
     "Verdict",
+    "default_constraint_table",
     "validate_and_build_table",
 ]

@@ -1,6 +1,6 @@
 # 分表 14 · 机台排程事件输出表（`schedule_events` + `tool_nonprod_events` + `aux_resource_events`）
 
-> **状态（2026-12-15）**：本规格已随 PR #215 合并进 `main`，契约版本为单一 `scheduling.io/v2`；23 份分表覆盖 `resilimes/schema/catalog.py` 的 41 个数据集（typed schema，#209），约束语义以 `docs/design/CONSTRAINT_MECHANISMS.md`（12 机制 + 约束表）为准，旧 33 类编号只作 legacy 追溯。本文件是契约层规格，不表示引擎已逐行实现约束表，也不表示 typed schema 已配线到生产消费者；实现状态以 Issue #211 为准。
+> **状态（2026-12-19）**：模块边界以 `docs/ARCHITECTURE.md` 为准。契约版本为单一 `scheduling.io/v2`；23 份分表覆盖 `resilimes/schema/catalog.py` 的 41 个数据集。约束语义以 12 机制 + 约束表为准。`what-next` / `where-next` 是 `ScheduleOutput` 的两个视图。本文件是分表字段定义，不表示规则 `schedule()` 已写出完整机台时间轴。
 
 - **架构原则（底层分表存储、甘特视图合并渲染；`v2` 为主并完整吸收 `catalog.py` v1 全部 25 列）**：
   - **`schedule_events.parquet`**：**仅存储生产事件**（`IN_PROCESS / FROZEN / PLANNED`），完整保留 `catalog.py` v1 全部 **25 列**（含全部 11 个 non-nullable 列及 `sub_step_id / cast_id / sequence_index / lot_location_group_id / tool_location_group_id`），在 `schema/v2` 下再增 4 个扩展列（`unit_id / load_id / pass_count / processing_duration_ms`）。在 `feat(schema)` PR 合并前，按 `v1` 精确 25 列投影导出时 100% 通过现有 `validate_table(table, "schedule_events")`。
@@ -34,7 +34,7 @@
 | `starts_at` | 开始时间 | `timestamp[us, UTC]` | `int` (`starts_at_ms`) | — | **否** | `v1` | 半开区间左端点 | `epoch_utc + starts_at_ms * 1000` | `2026-12-14T00:45:00Z` |
 | `ends_at` | 结束时间 | `timestamp[us, UTC]` | `int` (`ends_at_ms`) | — | **否** | `v1` | 严格 `> starts_at` | 半开区间右端点 | `2026-12-14T01:30:00Z` |
 | `processing_duration_s` | 加工时长（秒） | `duration_s` (`int64`) | `int` | — | 是 | `v1` | `>= 1`（整秒） | 按 `max(1, round((ends_at_ms - starts_at_ms) / 1000))` 计算，避免短事件舍入为 0 | `2700` |
-| `schedule_flag` | 生产事件标志 | `id` | `str` | Partition | **否** | `v1` | `"IN_PROCESS" \| "FROZEN" \| "PLANNED"` | P3 消费 `what-next` 队首取 `FROZEN` 与 `PLANNED` | `"FROZEN"` |
+| `schedule_flag` | 生产事件标志 | `id` | `str` | Partition | **否** | `v1` | `"IN_PROCESS" \| "FROZEN" \| "PLANNED"` | `what-next` 计划视图取 `FROZEN` 与 `PLANNED` 队首 | `"FROZEN"` |
 | `sequence_index` | 工序顺序号 | `int32` | `int \| None` | — | 是 | `v1` | `>= 0` | 吸收 `v1` 列，对应 `route_steps.sequence` | `12` |
 | `lot_location_id` | 批次位置 ID | `id` | `str \| None` | — | 是 | `v1` | 可空 | 对应 `LotStateCut.location_id` | `"LOC-F1-B02"` |
 | `lot_location_group_id` | 批次位置区域组 | `id` | `str \| None` | — | 是 | `v1` | 可空 | 吸收 `v1` 列，对应 `LotStateCut.area_id` | `"BAY-DEP-B"` |

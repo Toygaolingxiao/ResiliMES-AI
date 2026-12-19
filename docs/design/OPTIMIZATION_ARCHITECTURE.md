@@ -1,8 +1,8 @@
 # 全厂优化引擎架构
 
-- 日期：2026-12-12（状态更新：2026-12-15）
-- 状态：设计。本文决定模块边界和算法合同。默认派工路径保持不变。**下文的开关、层级与角色描述是设计目标，不是当前运行实态**；实态见紧接的「实态（2026-12-15）」。
-- 依据：`docs/ARCHITECTURE_LAYERS.md`、`docs/PRODUCT_ARCHITECTURE.md`、`docs/QTIME_R2.md`、`docs/HARD_QTIME.md`、`docs/SCHED_PREREG.md`、缺口清单 `docs/roadmap/GAP_INVENTORY.md`、算法调研 `docs/research/SCHEDULING_ALGORITHMS_SURVEY.md`（后两份撰写时在分支上，现已在仓库内）。约束与数据契约的现行规格见 `docs/specs/scheduling/`（#215：23 张分表覆盖 41 数据集、单一 `scheduling.io/v2`、编号 C01–C33 与 `docs/design/CONSTRAINT_SEMANTICS.md` 对齐）。
+- 日期：2026-12-12（状态更新：2026-12-19）
+- 状态：设计。模块边界以 [`docs/ARCHITECTURE.md`](../ARCHITECTURE.md) 为准。默认评价路径保持不变。**下文的开关、层级与角色描述是设计目标，不是当前运行实态**；实态见紧接的「实态（2026-12-15）」。
+- 依据：`docs/ARCHITECTURE.md`、`docs/QTIME_R2.md`、`docs/HARD_QTIME.md`、`docs/SCHED_PREREG.md`、缺口清单 `docs/roadmap/GAP_INVENTORY.md`、算法调研 `docs/research/SCHEDULING_ALGORITHMS_SURVEY.md`。约束与数据契约的现行规格见 `docs/specs/scheduling/`（#215：23 张分表覆盖 41 数据集、单一 `scheduling.io/v2`）。新工作的约束基准是 12 机制 + 约束表，见 `docs/design/CONSTRAINT_MECHANISMS.md`。
 
 ## 实态（2026-12-15，未接线清单）
 

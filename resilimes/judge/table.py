@@ -6,7 +6,8 @@ import math
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
-from ..types.common import KVPair, canonical_sha256
+from resilimes.contracts.common import KVPair, canonical_sha256
+
 from .protocol import CandidateAction, Mechanism, SourceLayer
 
 Hardness = Literal["hard", "soft"]

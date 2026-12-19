@@ -1,16 +1,16 @@
 # 第 1 册 · 初始断面裁定与输入式样（Cut & ScheduleInput）
 
-> **状态（2026-12-15）**：本规格已随 PR #215 合并进 `main`，契约版本为单一 `scheduling.io/v2`；23 份分表覆盖 `resilimes/schema/catalog.py` 的 41 个数据集（typed schema，#209），约束语义以 `docs/design/CONSTRAINT_MECHANISMS.md`（12 机制 + 约束表）为准，旧 33 类编号只作 legacy 追溯。本文件是契约层规格，不表示引擎已逐行实现约束表，也不表示 typed schema 已配线到生产消费者；实现状态以 Issue #211 为准。
+> **状态（2026-12-19）**：模块边界以 `docs/ARCHITECTURE.md` 为准。契约版本为单一 `scheduling.io/v2`；23 份分表覆盖 `resilimes/schema/catalog.py` 的 41 个数据集。约束语义以 12 机制 + 约束表为准，旧 33 类编号只作 legacy 追溯。本文件是系统式样，不表示规则 `schedule()` 已写出完整机台时间轴。
 
-- **所属规格**：`SCHED-SS-v2.3` / 第 1 册（契约版本 `scheduling.io/v2`）
-- **覆盖要件**：`REQ-F-01~07`、`REQ-E-01~04`、`REQ-NF-02~03`
-- **协同基线**：`resilimes/schema/catalog.py`（39 张输入表 `v1`，本规格以 `v2` 为主并完整吸收 `v1` 必需列）、`resilimes/planning/baseline.py`、`resilimes/priority/view.py`、`resilimes/smt/fsm.py`（注：仓库现有 `resilimes/mdm/history.py` 仅支持 Sample 演示的 2 实体极简变更日志，表级 `mdm_version` / `table_versions` 需在阶段 3/4 新建 `MasterDataRegistry` 实现）
+- **所属规格**：`SCHED-SS-v2.4` / 第 1 册（契约版本 `scheduling.io/v2`）
+- **覆盖要件**：`REQ-F-01~07`、`REQ-F-27`、`REQ-E-01~04`、`REQ-NF-02~03`
+- **协同基线**：`resilimes/schema/catalog.py`（39 张输入表 `v1`，本规格以 `v2` 为主并完整吸收 `v1` 必需列）、`resilimes/planning/baseline.py`、`resilimes/priority/view.py`、`resilimes/smt/fsm.py`。`CutBuilder` 在 `resilimes/dataplat/cut/`，只出 `ScheduleInput`。水合不在本册，归 `state`。表级 `mdm_version` / `table_versions` 由 `MasterDataRegistry` 实现。
 
 ---
 
 ## 1. 初始断面裁定流水线（7 步确定性裁定）
 
-每次触发排程前，`CutBuilder` 按固定顺序执行以下 7 步裁定，将异步、可能存在局部异常的快照数据整理为不可变的 `ScheduleInput`。**P2 排程算法只读 `ScheduleInput` 与共享只读缓存，不关心求解期间的工厂实时流，不得自行补数或访问原始数据源。**
+每次触发排程前，`dataplat` 的 `CutBuilder` 按固定顺序执行以下 7 步裁定，将异步、可能存在局部异常的快照数据整理为不可变的 `ScheduleInput`。候选机台清单在第 3 步整理完成并写入每个 lot（REQ-F-27）。**`schedule` 只读 `ScheduleInput` 与共享只读缓存，不关心求解期间的工厂实时流，不得自行补数或访问原始数据源。** 水合 `SchedulingState` 是 `state.hydrate` 的职责，不在 `CutBuilder` 内。
 
 | 步号 | 裁定步骤 | 读取来源 | 裁定规则与边界处理 | 写入区块 | 可能触发的诊断码 |
 |---:|---|---|---|---|---|
@@ -20,7 +20,7 @@
 | 4 | **人工指令裁决与冻结区继承** | 上版 `ScheduleOutput`、`manual_instructions`、`tool_designations` | 读取上版 `PlanMeta`、`schedule_events` 与 `lot_plans`；已开工/完工的旧冻结项视为履约并移出。有效人工指令优先于上版自动冻结（通过硬资格校验则解冻旧项并记 `UnfreezeEvent(reason="manual_override")` 与 `rule_conflicts` 胜出证据；违反硬资格则拒绝该指令并记 Warning）。其余旧冻结项核验 8 类解冻条件，合法项保留锁定。 | `carry_over`、`targets.active_instructions`、`targets.rule_conflicts` | `WARN_CUT_MANUAL_INSTR_INELIGIBLE` |
 | 5 | **已开 Q-time 计时器裁定与告警** | `qtime_zones`、运行态开窗记录 | 裁定已打开的 Q-time 计时器（支持四锚点及链式+嵌套并存；`START_TO_*` 在 `origin_step` 加工中即已开窗），按精确剩余必要工时归类为 `OPEN_FEASIBLE` 或 `OPEN_BREACHED`。**任意硬窗进入 `OPEN_BREACHED` 立即触发告警 `WARN_CUT_QTIME_BREACHED`**：默认 `soft_penalty` 模式下，只要批次未被 Hold 仍保留为合法排程对象（未违约子窗保持硬约束）；`auto_hold` 模式下任意硬窗违约转 `HELD`。同步汇总 `chain_in_wip`。 | `fab_cut.active_qtimes`、`fab_cut.chain_in_wip` | `WARN_CUT_QTIME_BREACHED`、`EXCL_CUT_QTIME_BREACHED_HOLD` |
 | 6 | **辅助资源与机群在制汇总** | `aux_resources`、实时状态 | 汇总光罩等物理辅助资源的当前挂载机台/位置、`active` 与 `free_at_ms`；汇总各 `tool_group_id` 的在线机台数、在制/在途/排队数、按 `batch_min` 折算后的排队工时、扣除 PM 的瓶颈负荷比（全宕机群 `up_tool_count == 0` 特殊标记不入 Top-K）。 | `fab_cut.aux_states`、`fab_cut.group_wip` | `EXCL_CUT_UNKNOWN_CONSTRAINT` |
-| 7 | **上游目标引用与双哈希计算** | P1 `PlanningBaseline` 缓存、P4 `PriorityView`、主数据缓存 | 通过 `planning_baseline_hash` 引用按天刷新的只读 P1 基线缓存（不在 5 分钟断面重复展开全路线 300–580 步 `step_dues`），每批次仅写入 `current_step_due_ms`（及可选近窗 3 步），`latest_start_ms` 由 `step_due_ms - standard_tact_ms` 派生；接入 P4 `band`、`urgency_key` 与人工覆盖（缺基线/缺优先度/缺个别新释放批次按自带交期与等级补算并记 Warning，过期覆盖失效）。执行 Fatal 全局自检后计算 `input_hash` 与 `group_state_hash`。 | `targets`、`meta.input_hash`、`meta.group_state_hash` | `WARN_CUT_BASELINE_ABSENT`、`WARN_CUT_BASELINE_MISSING_LOT`、`WARN_CUT_PRIORITY_ABSENT`、`WARN_CUT_PRIORITY_MISSING_LOT`、`WARN_CUT_OVERRIDE_EXPIRED`、`ERR_CUT_TOOL_LOAD_MISMATCH` |
+| 7 | **上游目标引用与双哈希计算** | plan `PlanningBaseline` 缓存、priority `PriorityView`、主数据缓存 | 通过 `planning_baseline_hash` 引用按天刷新的只读 plan 基线缓存（不在 5 分钟断面重复展开全路线 300–580 步 `step_dues`），每批次仅写入 `current_step_due_ms`（及可选近窗 3 步），`latest_start_ms` 由 `step_due_ms - standard_tact_ms` 派生；接入 priority `band`、`urgency_key` 与人工覆盖（缺基线/缺优先度/缺个别新释放批次按自带交期与等级补算并记 Warning，过期覆盖失效）。执行 Fatal 全局自检后计算 `input_hash` 与 `group_state_hash`。 | `targets`、`meta.input_hash`、`meta.group_state_hash` | `WARN_CUT_BASELINE_ABSENT`、`WARN_CUT_BASELINE_MISSING_LOT`、`WARN_CUT_PRIORITY_ABSENT`、`WARN_CUT_PRIORITY_MISSING_LOT`、`WARN_CUT_OVERRIDE_EXPIRED`、`ERR_CUT_TOOL_LOAD_MISMATCH` |
 
 ### 1.1 设备状态枚举（SEMI E10 六态说明）
 | 代码 | 英文全称 | 中文含义 | 排程可用性与裁定处理 |
@@ -84,13 +84,14 @@
 - **`lot_states[]` (`LotStateCut`，详见 [12_lot_state_cut.md](./tables/12_lot_state_cut.md))**：
   - 标识与载具：`lot_id`、`product_id`、`route_id`、`wafer_count`、`carrier_id|null`、`carrier_type|null`、`sub_lot_type`、`order_class`、`priority_tier (0|1|2)`、`pilot_flag`、`pilot_segment_id|null`
   - 物理态与在制：`lifecycle ("IN_PROCESS"|"IN_TRANSIT"|"WAITING"|"HELD")`、`current_step_id`、`current_sequence`、`pass_count`、`current_tool_id|null`、`current_unit_id|null`、`process_started_at_ms|null`、`earliest_ready_at_ms`、`due_at_ms|null`、`remaining_raw_ms`
+  - 候选机台：`candidate_tool_ids[]`（REQ-F-27）。`dataplat` 已按路线、资格、禁用、专用、返工绑定整理完成。空集表示该步无合格机台，记 `EXCL_CUT_NO_ELIGIBLE_TOOL`。`schedule` 与 `validate` 只查这份清单，不再做来源裁决。
   - 正交返工与记忆：`is_in_rework`、`rework_count`、`rework_limit`、`flow_stack[]`、`remembered_tools: dict[dedication_group, tool_id]`
   - 前道记录与位置：`last_step_id|null`、`last_tool_id|null`、`last_logical_recipe_id|null`、`last_finished_at_ms|null`、`building_id`、`area_id`、`location_id`
   - 挂起：`hold_status|null`、`hold_reason|null`、`hold_release_at_ms|null`
 - **`active_qtimes[]` (`ActiveQTimeCut`)、`aux_states[]` (`AuxResourceStateCut`)、`group_wip[]` (`ToolGroupWipCut`) & `chain_in_wip: dict[chain_id, int]`**（详见 [13_active_qtime_and_aux_cut.md](./tables/13_active_qtime_and_aux_cut.md)）。
 
 ### 3.3 `targets`、`carry_over`、`diagnostics`（详见 [23_carry_over_and_targets_cut.md](./tables/23_carry_over_and_targets_cut.md)）
-- **`targets`**：`planning_baseline_hash|null`（指向只读 P1 基线缓存）、`priority_view_hash|null`、`lot_priorities[]`（每批仅带 `current_step_due_ms`、`current_latest_start_ms` 与可选近窗 3 步，不重复拷贝全路线）、`active_instructions[]`、`rule_conflicts[]`、`release_caps`、`weight_profile_id`、`weight_profile_hash`。
+- **`targets`**：`planning_baseline_hash|null`（指向只读 plan 基线缓存）、`priority_view_hash|null`、`lot_priorities[]`（每批仅带 `current_step_due_ms`、`current_latest_start_ms` 与可选近窗 3 步，不重复拷贝全路线）、`active_instructions[]`、`rule_conflicts[]`、`release_caps`、`weight_profile_id`、`weight_profile_hash`。
 - **`carry_over`**：`previous_plan_id|null`、`previous_issued_at_ms|null`、`previous_valid_until_ms|null`、`previous_renew_count`、`previous_plan_objective|null`、`frozen_loads[]`、`unfrozen_events[]`（8 类原因码）、`previous_tool_queues`、`previous_locked_lot_targets`（键为 `(lot_id, step_id, pass_count)`）。
 - **`diagnostics`**：`warnings[]`、`exclusions[]`、`unknown_feasibility_count`。
 
@@ -105,11 +106,11 @@
 | **Warning** | `WARN_CUT_UDT_UNKNOWN_ETR` | 第 2 步 | `UDT` 缺少修复时间，保守覆盖整段视界 `[as_of_ms, as_of_ms + horizon_ms)` 不可用 |
 | **Warning** | `WARN_CUT_MANUAL_INSTR_INELIGIBLE` | 第 4 步 | 外部人工指定违反硬资格，拒绝该指令并保留原状态 |
 | **Warning** | `WARN_CUT_QTIME_BREACHED` | 第 5 步 | 任意已开硬 Q-time 窗口进入 `OPEN_BREACHED`（`slack_ms < 0`），立即触发告警；未被 Hold 时仍保留为排程对象 |
-| **Warning** | `WARN_CUT_BASELINE_ABSENT` | 第 7 步 | 整份 P1 `PlanningBaseline` 缺失，按批次自带交期与等级补算 |
-| **Warning** | `WARN_CUT_BASELINE_MISSING_LOT` | 第 7 步 | P1 基线缺个别新释放批次，按批次自带交期与等级补算 |
-| **Warning** | `WARN_CUT_PRIORITY_ABSENT` | 第 7 步 | 整份 P4 `PriorityView` 缺失，按批次自带 `order_class` 与 `due_at_ms` 补算 |
-| **Warning** | `WARN_CUT_PRIORITY_MISSING_LOT` | 第 7 步 | P4 缺个别新释放批次，按批次自带属性补算 |
-| **Warning** | `WARN_CUT_OVERRIDE_EXPIRED` | 第 7 步 | P4 人工优先度覆盖已过 `override_expires_at_ms`，自动失效回退 |
+| **Warning** | `WARN_CUT_BASELINE_ABSENT` | 第 7 步 | 整份 plan `PlanningBaseline` 缺失，按批次自带交期与等级补算 |
+| **Warning** | `WARN_CUT_BASELINE_MISSING_LOT` | 第 7 步 | plan 基线缺个别新释放批次，按批次自带交期与等级补算 |
+| **Warning** | `WARN_CUT_PRIORITY_ABSENT` | 第 7 步 | 整份 priority `PriorityView` 缺失，按批次自带 `order_class` 与 `due_at_ms` 补算 |
+| **Warning** | `WARN_CUT_PRIORITY_MISSING_LOT` | 第 7 步 | priority 缺个别新释放批次，按批次自带属性补算 |
+| **Warning** | `WARN_CUT_OVERRIDE_EXPIRED` | 第 7 步 | priority 人工优先度覆盖已过 `override_expires_at_ms`，自动失效回退 |
 | **Exclusion** | `EXCL_CUT_HELD` | 第 3 步 | 批次处于 `HELD` 态且 `hold_release_at_ms` 为空（无限期挂起）或 `>= as_of_ms + horizon_ms`（视界外解挂），移出可排集合 |
 | **Exclusion** | `EXCL_CUT_NO_ELIGIBLE_TOOL` | 第 3 步 | 扣除禁用/专用/端口兼容限制后无合格机台，移出可排集合 |
 | **Exclusion** | `EXCL_CUT_QTIME_BREACHED_HOLD` | 第 5 步 | `breached_qtime_mode == "auto_hold"` 下已违约批次自动转 `HELD` |
@@ -126,7 +127,9 @@
 
 ## 5. 基准数据集合成适配规范（SMT2020 Synthetic Adapter Contract）
 
-排程核心对缺失主数据实行严格 fail-closed（返回 `unknown`，生产按 `denied` 处理）。SMT2020 原始公开数据集不含位置树、物理装卸口、FOUP 载具类型、气体、换型全对表与显式搬送路径表，因此 `resilimes/scheduling/adapters/smt2020.py` 在加载期必须按以下确定性规则显式合成完整主数据，并在 `CutMeta.source_kind` 标注 `"smt2020_synthetic"`（遵循旧册（legacy）第 5 节合成标注要求）：
+排程核心对缺失主数据实行严格 fail-closed（返回 `unknown`，生产按 `denied` 处理）。SMT2020 原始公开数据集不含位置树、物理装卸口、FOUP 载具类型、气体、换型全对表与显式搬送路径表，因此 `resilimes/dataplat/adapters/` 在加载期必须按以下确定性规则显式合成完整主数据，并在 `CutMeta.source_kind` 标注 `"smt2020_synthetic"`。合成字段必须标明出处，不得冒充实绩。秒到毫秒只走 `contracts.timebase`。
+
+现行 SMT2020 适配器已切出 Wave-1 子集：机台、lot（含 `candidate_tool_ids`）、PM 窗口、开窗 Q-time、换型边。位置树、端口、载具、气体与完整搬送表按本表继续补齐。
 
 | 缺失域 | SMT2020 确定性合成规则 | 依据 |
 |---|---|---|
@@ -135,6 +138,6 @@
 | `tool_ports` | 每台机台合成 `LP1..LP3` 三个端口：`port_direction = "BOTH"`、`port_mode = "NORMAL"`、`port_mode_id = "NORMAL"`、`mode_priority = 1`、`is_enabled = true`、`allowed_carrier_types = ["FOUP_STD"]`、`allowed_sub_lot_types = null`、`location_id = tools.location_id` | `17_tool_ports.md` |
 | 批次载具与气体 | 每个批次合成 `carrier_id = f"FOUP-{lot_id}"`、`carrier_type = "FOUP_STD"`；每条 `route_steps` 显式写入 `required_gas_ids = []`（明确无需气体，而非 `null`）；`process_definition_id = step_id` | 避免误触发 M05 `tool_state.consumable` / M01 `eligibility.inhibit` `unknown` |
 | `setup_times` | 按 SMT2020 `setup.txt` 展开所有 `(tool_group_id, from, to)` 边；同 recipe 显式填 `0 ms`；对路线含 `STIME` 但无 `setup.txt` 行的 recipe，写入 `from_logical_recipe_id = "*"` 的 `STIME * 1000 ms`；对其余所有合格 recipe 对（含带换型机群中未在 `setup.txt` 出现且无 `STIME` 的边以及 `from_logical_recipe_id = "*"` 默认边）及无换型机群全部合格 recipe 对，显式写入 `0 ms`（与 `resilimes/smt/simulate.py` 缺省零换型语义一致） | 保证 M05 `tool_state.setup` 无缺边，引擎零例外 |
-| `transfer_routes` | 对全部位置对 `(src, dst)` 显式展开完整表：同 `STNGRP` 填 `transfer_duration_ms = 60_000`，跨 `STNGRP` 填 `180_000`，`capacity_limit = null`，`is_prohibited = false` | 与 `docs/ARCHITECTURE_LAYERS.md` 1 min / 3 min 规则一致 |
+| `transfer_routes` | 对全部位置对 `(src, dst)` 显式展开完整表：同 `STNGRP` 填 `transfer_duration_ms = 60_000`，跨 `STNGRP` 填 `180_000`，`capacity_limit = null`，`is_prohibited = false` | 与 `docs/ARCHITECTURE.md` 1 min / 3 min 规则一致 |
 | `qtime_zones` | 从 SMT2020 `CQT` 字段展开，固定 `anchor_mode = "END_TO_START"`、`hard = true`，`limit_ms = cqt_limit_s * 1000` | 与 `resilimes/smt/hard_qtime.py` 一致 |
 | `route_steps` 合批覆盖 | 按路线每步的 `BATCHMN / BATCHMX` 除以 25 片换算并写入 `route_steps.batch_min_lots / batch_max_lots`（覆盖 `tools` 级默认值） | 与 `resilimes/smt/freeze.py` 一致 |

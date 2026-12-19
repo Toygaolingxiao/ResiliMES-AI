@@ -1,16 +1,13 @@
 """SMT2020 raw data -> L1 dataplat ScheduleInput adapter (BD-01, REQ-F-27).
 
-This module is inside ``resilimes/scheduling/adapters/`` — the ONLY layer permitted
-to read ``resilimes.smt.fab``. It never mutates the loaded ``Fab``.
+This module is inside ``resilimes/dataplat/adapters/``. It may read
+``resilimes.smt.fab`` and never mutates the loaded ``Fab``.
 """
 
 from __future__ import annotations
 
-from resilimes.smt.fab import Fab, inherited_windows, load_fab, release_at
-
-from ..cut.builder import CutConfig, build_schedule_input
-from ..types.common import E10State, Lifecycle
-from ..types.input import (
+from resilimes.contracts.common import E10State, Lifecycle
+from resilimes.contracts.input import (
     LotCutEntry,
     OpenQTimeCut,
     ScheduleInput,
@@ -18,12 +15,15 @@ from ..types.input import (
     ToolCutEntry,
     UnavailableWindowCut,
 )
+from resilimes.contracts.timebase import sec_to_ms
+from resilimes.dataplat.cut.builder import CutConfig, build_schedule_input
+from resilimes.smt.fab import Fab, inherited_windows, load_fab, release_at
 
 DEFAULT_LOT_WAFERS = 25
 
 
 def _sec_to_ms(sec: float) -> int:
-    return round(sec * 1000.0)
+    return sec_to_ms(sec)
 
 
 def build_smt2020_schedule_input(

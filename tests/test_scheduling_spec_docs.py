@@ -677,12 +677,13 @@ def test_phase3_basic_design_locks_core_decisions() -> None:
     assert bd_path.exists(), "03_BASIC_DESIGN.md must exist for Phase 3"
     bd = bd_path.read_text(encoding="utf-8")
     for token in (
-        "SCHED-BD-v1.1",
+        "SCHED-BD-v1.2",
         "BD-01",
         "BD-02",
         "BD-03",
         "BD-04",
-        "resilimes/scheduling/",
+        "resilimes/schedule/",
+        "resilimes.contracts",
         "MasterDataRegistry",
         "PlanningBaselineCache",
         "CutBuilder",
@@ -692,7 +693,6 @@ def test_phase3_basic_design_locks_core_decisions() -> None:
         "DrlMaskedScheduler",
         "RollingControllerStateMachine",
         "RollingRunner",
-        "LiveDispatchState",
         "OutputValidator",
         "score_schedule",
         "DATASETS_V2",

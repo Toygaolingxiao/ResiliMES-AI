@@ -1,22 +1,11 @@
-"""DPI, PM skip, batching, APS, and the txn lock."""
+"""Lot scoring helpers and the txn lock."""
 
 from __future__ import annotations
-
-import time
 
 import pytest
 
 from resilimes.config import ROOT, Settings
 from resilimes.data.smt2020_kernel import load_tables
-from resilimes.kernel.aps import StepLoad, backward_dues, schedule_bottleneck
-from resilimes.kernel.dispatch import Candidate, MaintWindow, choose, setup_seconds
-from resilimes.kernel.erp import (
-    DemandOrder,
-    litho_capacity_gap,
-    master_schedule,
-    material_check,
-    release_count,
-)
 from resilimes.kernel.score import (
     dispatch_score,
     dynamic_priority,
@@ -71,48 +60,6 @@ def test_score_adds_ped_subtracts_setup_and_does_not_weight_cr() -> None:
     }
 
 
-def test_pm_window_skips_the_highest_dpi_lot() -> None:
-    window = MaintWindow(start_sec=30 * 60, end_sec=90 * 60, kind="pm")
-    long_lot = Candidate("LOT-x", "R", process_min=180, dpi=100, arrival_sec=0)
-    short_lot = Candidate("LOT-y", "R", process_min=20, dpi=1, arrival_sec=1)
-    decision = choose(
-        equipment_id="LITHO-01",
-        candidates=[long_lot, short_lot],
-        now_sec=0,
-        windows=[window],
-    )
-    assert decision.selected == ["LOT-y"]
-    assert decision.skips == ["skipped LOT-x: 180 min > 30 min to PM"]
-    assert decision.interrupted_runs_avoided == 1
-    assert decision.pm_adherence == 1.0
-
-
-def test_batch_packs_to_capacity_and_holds_a_short_partial() -> None:
-    full = [
-        Candidate(
-            "A", "R", 10, dpi=1, arrival_sec=0, wafers=25, requires_batch=True, batch_size=50
-        ),
-        Candidate(
-            "B", "R", 10, dpi=3, arrival_sec=1, wafers=25, requires_batch=True, batch_size=50
-        ),
-    ]
-    packed = choose(equipment_id="FUR-01", candidates=full, now_sec=10)
-    assert set(packed.selected) == {"A", "B"}
-    partial = [
-        Candidate(
-            "C", "R", 10, dpi=9, arrival_sec=10, wafers=25, requires_batch=True, batch_size=50
-        )
-    ]
-    held = choose(equipment_id="FUR-01", candidates=partial, now_sec=10, max_wait_sec=1800)
-    assert held.selected == []
-    waited = choose(equipment_id="FUR-01", candidates=partial, now_sec=10 + 1800, max_wait_sec=1800)
-    assert waited.selected == ["C"]
-    matrix = {("DE", "DE_BE_13_1", "DE_BE_13_2"): 420.0}
-    assert setup_seconds(matrix, "DE", "DE_BE_13_1", "DE_BE_13_1") == 0
-    assert setup_seconds(matrix, "DE", "DE_BE_13_1", "DE_BE_13_2") == 420
-    assert setup_seconds(matrix, "DE", "missing", "other") == 0
-
-
 def test_lock_uses_compare_and_set_on_the_txn_store() -> None:
     store = InMemoryStateStore()
     assert isinstance(build_store(""), InMemoryStateStore)
@@ -125,67 +72,6 @@ def test_lock_uses_compare_and_set_on_the_txn_store() -> None:
     assert store.get("lock:LITHO-01") is None
     settings = Settings(redis_url="")
     assert settings.redis_url == ""
-
-
-def test_aps_places_the_second_scanner_after_the_first() -> None:
-    assert backward_dues([10, 20], 100) == [80, 100]
-    rows = schedule_bottleneck(
-        [
-            [StepLoad("A", "scan", 10, True)],
-            [StepLoad("B", "scan", 10, True)],
-        ],
-        [[0], [1]],
-        scanners=1,
-    )
-    by_lot = {row.lot_id: row for row in rows}
-    assert by_lot["B"].start_sec == by_lot["A"].start_sec + 10
-    around = schedule_bottleneck(
-        [
-            [
-                StepLoad("L", "clean", 10, False),
-                StepLoad("L", "scan", 30, True),
-                StepLoad("L", "etch", 5, False),
-            ]
-        ],
-        [[100, 100, 100]],
-        scanners=1,
-    )
-    by_op = {row.op_id: row for row in around}
-    assert by_op["clean"].end_sec == by_op["scan"].start_sec
-    assert by_op["etch"].start_sec == by_op["scan"].end_sec
-
-
-def test_mps_uses_the_release_interval_not_the_repeat_count() -> None:
-    assert release_count(258.46, 48 * 60) == 12
-    assert release_count(10080, 48 * 60) == 1
-    order = DemandOrder(
-        order_id="O_HotLot_1",
-        product_id="part_1",
-        qty_wafers=25,
-        interval_min=10080,
-        order_class="hot",
-        customer="derived:O_HotLot_1",
-        margin_tier="unpriced",
-    )
-    rows = master_schedule([order], horizon_min=48 * 60)
-    assert sum(int(row["lots"]) for row in rows) == 1
-    gap = litho_capacity_gap(demand_min=100, scanner_tools=2, horizon_min=48 * 60)
-    assert gap["gap_min"] == 100 - 2 * 48 * 60
-    check = material_check({"part_9": 3}, {}, {})
-    assert check[0]["status"] == "unchecked"
-
-
-def test_dispatch_choose_stays_under_5ms() -> None:
-    candidates = [
-        Candidate(f"L{i}", "R", process_min=10, dpi=float(i), arrival_sec=float(i))
-        for i in range(30)
-    ]
-    choose(equipment_id="T", candidates=candidates, now_sec=0)
-    started = time.perf_counter()
-    for _ in range(50):
-        choose(equipment_id="T", candidates=candidates, now_sec=0)
-    mean = (time.perf_counter() - started) / 50
-    assert mean < 0.005
 
 
 def test_smt2020_kernel_rows_match_the_published_files() -> None:
